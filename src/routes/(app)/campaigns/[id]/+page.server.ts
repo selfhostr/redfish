@@ -146,6 +146,7 @@ export const actions: Actions = {
 		if ('error' in pace) return fail(400, { error: pace.error });
 		const res = editPausedCampaign(campaign.id, {
 			trackingDomain: String(data.get('trackingDomain') ?? ''),
+			trackingSubdomain: String(data.get('trackingSubdomain') ?? ''),
 			awarenessMessage: String(data.get('awarenessMessage') ?? ''),
 			pace
 		});

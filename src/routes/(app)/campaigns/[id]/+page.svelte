@@ -391,6 +391,13 @@
 											: ''
 									}`}
 								/>
+								<Field
+									label="Sous-domaine de leurre (optionnel)"
+									name="trackingSubdomain"
+									value={data.campaign.trackingSubdomain ?? ''}
+									placeholder="office365"
+									help="Préfixe de marque devant le domaine de tracking (ex. office365.verifie-mail.ch). Nécessite un DNS et un certificat joker côté serveur."
+								/>
 								<Field label="Message de sensibilisation (optionnel)" id="field-awarenessMessage">
 									{#snippet input()}
 										<textarea

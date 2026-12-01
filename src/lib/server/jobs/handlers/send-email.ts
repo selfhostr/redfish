@@ -19,6 +19,7 @@ import {
 	registerRetryHandler
 } from '$lib/server/jobs/queue';
 import { buildTransport } from '$lib/server/mail/mailer';
+import { trackingLinkBase } from '$lib/tracking-host';
 
 /** Les cinq URLs de tracking de l'opérateur injectées dans l'e-mail/la page. */
 export type TrackingUrls = RenderCtx['urls'];
@@ -110,7 +111,10 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 		lastName: target.lastName,
 		email: target.email,
 		awarenessMessage: campaign.awarenessMessage ?? undefined,
-		urls: buildTrackingUrls(campaign.trackingDomain, recipient.token)
+		urls: buildTrackingUrls(
+			trackingLinkBase(campaign.trackingDomain, campaign.trackingSubdomain),
+			recipient.token
+		)
 	};
 	const { subject, html } = await renderEmail(scenario, ctx);
 	// Pièces jointes (selon le scénario), accumulées dans un seul tableau :

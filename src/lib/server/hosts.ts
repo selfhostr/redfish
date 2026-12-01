@@ -4,6 +4,10 @@
  * sensibilisation ne partage jamais l'origine (cookies, CSP) du tableau
  * de bord. Si l'une des deux variables est absente (développement local), aucune
  * restriction n'est appliquée.
+ *
+ * Le tracking accepte tout sous-domaine de `TRACKING_HOST` (voir
+ * {@link classifyHost}), ce qui permet les sous-domaines de leurre par campagne
+ * avec un DNS et un certificat joker.
  */
 
 export type HostConfig = { dashboard?: string; tracking?: string };
@@ -23,12 +27,21 @@ export function isTrackingPath(pathname: string): boolean {
 	return pathname.startsWith('/t/');
 }
 
-/** Classe un hôte (avec port éventuel) ; `any` si l'isolation n'est pas configurée. */
+/**
+ * Classe un hôte (avec port éventuel) ; `any` si l'isolation n'est pas configurée.
+ *
+ * Le tableau de bord exige une correspondance exacte (priorité). Le tracking
+ * accepte en plus **tout sous-domaine** de `TRACKING_HOST` : une campagne peut
+ * ainsi utiliser un sous-domaine de leurre (p. ex. `office365.verifie-mail.ch`)
+ * sans réglage serveur, à condition d'un DNS et d'un certificat joker
+ * (`*.verifie-mail.ch`). Le point séparateur empêche qu'un domaine voisin
+ * (`xverifie-mail.ch`) ne soit pris pour un sous-domaine.
+ */
 export function classifyHost(host: string, cfg: HostConfig): HostKind {
 	if (!cfg.dashboard || !cfg.tracking) return 'any';
 	const h = host.toLowerCase();
 	if (h === cfg.dashboard) return 'dashboard';
-	if (h === cfg.tracking) return 'tracking';
+	if (h === cfg.tracking || h.endsWith(`.${cfg.tracking}`)) return 'tracking';
 	return 'unknown';
 }
 

@@ -14,7 +14,12 @@ const okRenderers = {
 };
 
 const base = (over: Partial<PreflightInput> = {}): PreflightInput => ({
-	campaign: { status: 'draft', trackingDomain: 'track.example.test', scheduledAt: null },
+	campaign: {
+		status: 'draft',
+		trackingDomain: 'track.example.test',
+		trackingSubdomain: null,
+		scheduledAt: null
+	},
 	targets: [{ email: 'a@x.test', anonymizedAt: null }],
 	profile: {
 		id: 'p',
@@ -103,7 +108,12 @@ test('blocks without a valid authorization, also at the scheduled time', async (
 	const later = new Date(now.getTime() + 5 * H);
 	const r = await evaluatePreflight(
 		base({
-			campaign: { status: 'scheduled', trackingDomain: 't.example.test', scheduledAt: later }
+			campaign: {
+				status: 'scheduled',
+				trackingDomain: 't.example.test',
+				trackingSubdomain: null,
+				scheduledAt: later
+			}
 		})
 	);
 	expect(r.ok).toBe(false);
@@ -115,6 +125,7 @@ test('past scheduled time is only a warning', async () => {
 			campaign: {
 				status: 'scheduled',
 				trackingDomain: 't.example.test',
+				trackingSubdomain: null,
 				scheduledAt: new Date(now.getTime() - 60_000)
 			}
 		})
@@ -125,7 +136,9 @@ test('past scheduled time is only a warning', async () => {
 
 test('tracking: missing domain blocks; ORIGIN and host mismatches warn', async () => {
 	const blocked = await evaluatePreflight(
-		base({ campaign: { status: 'draft', trackingDomain: '', scheduledAt: null } })
+		base({
+			campaign: { status: 'draft', trackingDomain: '', trackingSubdomain: null, scheduledAt: null }
+		})
 	);
 	expect(blocked.ok).toBe(false);
 	const r = await evaluatePreflight(
@@ -136,6 +149,41 @@ test('tracking: missing domain blocks; ORIGIN and host mismatches warn', async (
 	);
 	expect(r.ok).toBe(true);
 	expect(r.warnings).toBe(3);
+});
+
+test('tracking: un sous-domaine de leurre est servi et signalé (DNS joker)', async () => {
+	const r = await evaluatePreflight(
+		base({
+			campaign: {
+				status: 'draft',
+				trackingDomain: 'verifie-mail.ch',
+				trackingSubdomain: 'office365',
+				scheduledAt: null
+			},
+			hosts: { dashboard: 'dash.example.test', tracking: 'verifie-mail.ch' }
+		})
+	);
+	expect(r.ok).toBe(true);
+	// Aucun avertissement « ne seront pas servis » : le sous-domaine est accepté.
+	expect(r.items.some((i) => i.message.includes('ne seront pas servis'))).toBe(false);
+	const info = msgs(r, 'info').join(' ');
+	expect(info).toContain('office365.verifie-mail.ch');
+	expect(info).toContain('*.verifie-mail.ch');
+});
+
+test('tracking: sous-domaine de leurre invalide bloque', async () => {
+	const r = await evaluatePreflight(
+		base({
+			campaign: {
+				status: 'draft',
+				trackingDomain: 'verifie-mail.ch',
+				trackingSubdomain: 'bad label',
+				scheduledAt: null
+			}
+		})
+	);
+	expect(r.ok).toBe(false);
+	expect(msgs(r, 'error').join(' ')).toContain('sous-domaine de leurre est invalide');
 });
 
 test('HOST_HEADER défini supprime l’avertissement ORIGIN', async () => {

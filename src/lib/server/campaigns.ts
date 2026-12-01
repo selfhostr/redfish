@@ -10,6 +10,7 @@ import {
 	targetLists
 } from '$lib/server/db/schema';
 import type { Campaign, User } from '$lib/server/db/schema';
+import { normalizeSubdomain } from '$lib/tracking-host';
 import { canSendCampaign } from './authorization';
 import { deleteJobsForRecipients } from './jobs/queue';
 import { assertTenantAccess } from './tenant';
@@ -75,6 +76,7 @@ export type CampaignInput = {
 	sendingProfileId: string;
 	targetListId: string;
 	trackingDomain: string;
+	trackingSubdomain?: string | null;
 	awarenessMessage?: string | null;
 	scheduledAt?: Date | null;
 	pace?: SendingPace;
@@ -106,6 +108,7 @@ export async function createCampaign(input: CampaignInput): Promise<Campaign> {
 			sendingProfileId: input.sendingProfileId,
 			targetListId: input.targetListId,
 			trackingDomain: input.trackingDomain,
+			trackingSubdomain: normalizeSubdomain(input.trackingSubdomain) || null,
 			awarenessMessage: input.awarenessMessage ?? null,
 			scheduledAt: input.scheduledAt ?? null,
 			...(input.pace ?? DEFAULT_PACE),

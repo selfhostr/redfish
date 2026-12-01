@@ -23,6 +23,18 @@ describe('classifyHost', () => {
 		expect(classifyHost('localhost:5173', none)).toBe('any');
 		expect(classifyHost('x', { dashboard: 'a', tracking: undefined })).toBe('any');
 	});
+	test('un sous-domaine du tracking est du tracking (leurre, DNS joker)', () => {
+		expect(classifyHost('office365.go.example.net', both)).toBe('tracking');
+		expect(classifyHost('post.go.example.net', both)).toBe('tracking');
+		expect(classifyHost('login.office365.go.example.net', both)).toBe('tracking');
+	});
+	test('un domaine voisin n’est pas un sous-domaine', () => {
+		expect(classifyHost('xgo.example.net', both)).toBe('unknown');
+		expect(classifyHost('go.example.net.evil.test', both)).toBe('unknown');
+	});
+	test('le tableau de bord reste une correspondance exacte', () => {
+		expect(classifyHost('sub.dash.example.org', both)).toBe('unknown');
+	});
 });
 
 describe('hostAllows', () => {
@@ -49,5 +61,9 @@ describe('hostAllows', () => {
 		expect(hostAllows('evil.test', '/t/p/x', both)).toBe(false);
 		expect(hostAllows('localhost', '/t/p/x', none)).toBe(true);
 		expect(hostAllows('localhost', '/login', none)).toBe(true);
+	});
+	test('un sous-domaine de leurre sert le tracking mais pas l’app', () => {
+		expect(hostAllows('office365.go.example.net', '/t/c/x', both)).toBe(true);
+		expect(hostAllows('office365.go.example.net', '/login', both)).toBe(false);
 	});
 });

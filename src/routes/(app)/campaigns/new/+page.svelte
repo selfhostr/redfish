@@ -5,6 +5,7 @@
 	import AuthorizationFields from '$lib/components/campaigns/AuthorizationFields.svelte';
 	import ScenarioPicker from '$lib/components/campaigns/ScenarioPicker.svelte';
 	import SendingPaceFields from '$lib/components/campaigns/SendingPaceFields.svelte';
+	import { isValidSubdomain, normalizeSubdomain, trackingLinkBase } from '$lib/tracking-host';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -21,6 +22,7 @@
 		profile: data.profiles[0]?.id ?? '',
 		list: data.lists[0]?.id ?? '',
 		tracking: data.defaults.trackingDomain,
+		subdomain: data.defaults.trackingSubdomain,
 		auth: data.defaults.authorization
 	};
 
@@ -32,6 +34,7 @@
 	let changeProfile = $state(false);
 	let changeList = $state(false);
 	let trackingDomain = $state(init.tracking);
+	let trackingSubdomain = $state(init.subdomain);
 	let reference = $state(init.auth?.reference ?? '');
 	let approvedBy = $state(init.auth?.approvedBy ?? '');
 	let validFrom = $state(init.auth?.validFrom ?? '');
@@ -45,6 +48,16 @@
 	const hasTrackingDefault = init.tracking !== '';
 	const profile = $derived(data.profiles.find((p) => p.id === sendingProfileId));
 	const list = $derived(data.lists.find((l) => l.id === targetListId));
+
+	// Sous-domaine de leurre : aperçu en direct et validation côté client.
+	const normalizedSubdomain = $derived(normalizeSubdomain(trackingSubdomain));
+	const subdomainInvalid = $derived(!!normalizedSubdomain && !isValidSubdomain(trackingSubdomain));
+	const baseHostDisplay = $derived(trackingDomain.trim().replace(/^https?:\/\//i, ''));
+	const lureHost = $derived(
+		trackingDomain.trim()
+			? trackingLinkBase(trackingDomain, trackingSubdomain).replace(/^https?:\/\//i, '')
+			: ''
+	);
 
 	function pickScenario(id: string) {
 		scenarioId = id;
@@ -67,6 +80,7 @@
 				name = str(v.name, name);
 				nameTouched = v.nameTouched === true;
 				trackingDomain = str(v.trackingDomain, trackingDomain);
+				trackingSubdomain = str(v.trackingSubdomain, trackingSubdomain);
 				reference = str(v.reference, reference);
 				approvedBy = str(v.approvedBy, approvedBy);
 				validFrom = str(v.validFrom, validFrom);
@@ -87,6 +101,7 @@
 			sendingProfileId,
 			targetListId,
 			trackingDomain,
+			trackingSubdomain,
 			reference,
 			approvedBy,
 			validFrom,
@@ -240,6 +255,52 @@
 								placeholder="track.exemple.com"
 								bind:value={trackingDomain}
 							/>
+						{/if}
+					</div>
+
+					<!-- Sous-domaine de leurre : mis en avant car c'est un levier de crédibilité
+					     fort. Aperçu en direct de l'hôte effectif des liens. -->
+					<div class="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-2 p-4">
+						<div class="flex flex-col gap-1">
+							<span class="rf-label" id="label-trackingSubdomain">
+								Sous-domaine de leurre <span class="rf-meta font-normal">(optionnel)</span>
+							</span>
+							<p class="rf-meta">
+								Un préfixe de marque devant le domaine de tracking, pour rendre l'URL plus crédible
+								aux yeux de la cible (ex. <code>office365</code>, <code>post</code>). Seule la fin
+								de l'URL identifie vraiment le domaine.
+							</p>
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<input
+								type="text"
+								name="trackingSubdomain"
+								class="rf-input w-full max-w-full min-w-0 sm:w-48"
+								placeholder="office365"
+								autocomplete="off"
+								autocapitalize="off"
+								spellcheck="false"
+								aria-labelledby="label-trackingSubdomain"
+								aria-invalid={subdomainInvalid}
+								bind:value={trackingSubdomain}
+							/>
+							<span class="rf-meta break-all">
+								{#if lureHost}
+									Les liens pointeront vers <strong class="text-ink">{lureHost}</strong>
+								{:else}
+									Renseignez d'abord le domaine de tracking.
+								{/if}
+							</span>
+						</div>
+						{#if subdomainInvalid}
+							<p class="rf-meta text-warning" role="alert">
+								Sous-domaine invalide : lettres, chiffres et tirets, labels séparés par des points.
+							</p>
+						{:else if normalizedSubdomain}
+							<p class="rf-meta">
+								Nécessite un DNS et un certificat joker (<code>*.{baseHostDisplay}</code>) côté
+								serveur. Voir la documentation de déploiement.
+							</p>
 						{/if}
 					</div>
 				</div>

@@ -4,6 +4,10 @@ Format based on Keep a Changelog. Versions follow `0.MINOR.PATCH` until 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- Lure subdomains per campaign: a campaign can prepend a brand-shaped subdomain to its tracking links (for example `office365.verifie-mail.ch` or `post.verifie-mail.ch`), to make the URL look more legitimate to the target while only the base domain actually matters. The subdomain is optional, set on the campaign form with a live preview of the resulting host, and editable while a campaign is paused. Host isolation now serves any subdomain of `TRACKING_HOST` as a tracking host; this requires a wildcard DNS record and a wildcard TLS certificate for the tracking host (see [deployment](docs/deployment.md)). The pre-launch check shows the effective host and flags the requirement.
+
 ## [0.7.0] - 2026-11-26
 
 ### Added

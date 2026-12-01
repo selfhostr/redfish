@@ -3,6 +3,7 @@ import { db } from '$lib/server/db';
 import { campaignRecipients, campaigns, jobs } from '$lib/server/db/schema';
 import type { SendingPace } from '$lib/server/campaigns';
 import { tenantTimezone } from '$lib/server/tenant';
+import { isValidSubdomain, normalizeSubdomain } from '$lib/tracking-host';
 import { enqueuePendingSends } from './launch';
 import { isValidTrackingDomain } from './preflight';
 
@@ -75,6 +76,7 @@ export function resumeCampaign(campaignId: string, now: Date = new Date()): bool
 /** Champs modifiables d'une campagne en pause. */
 export type PausedEdit = {
 	trackingDomain: string;
+	trackingSubdomain: string | null;
 	awarenessMessage: string | null;
 	pace: SendingPace;
 };
@@ -94,6 +96,9 @@ export function editPausedCampaign(campaignId: string, edit: PausedEdit): Paused
 	if (!trackingDomain) return { ok: false, error: 'Domaine de tracking requis.' };
 	if (!isValidTrackingDomain(trackingDomain))
 		return { ok: false, error: 'Domaine de tracking invalide.' };
+	const trackingSubdomain = normalizeSubdomain(edit.trackingSubdomain) || null;
+	if (trackingSubdomain && !isValidSubdomain(trackingSubdomain))
+		return { ok: false, error: 'Sous-domaine de leurre invalide.' };
 	const awarenessMessage = edit.awarenessMessage?.trim() || null;
 	return db.transaction(
 		(tx) => {
@@ -102,6 +107,7 @@ export function editPausedCampaign(campaignId: string, edit: PausedEdit): Paused
 				return { ok: false, error: 'Seule une campagne en pause peut être modifiée.' };
 			const changed: string[] = [];
 			if (c.trackingDomain !== trackingDomain) changed.push('trackingDomain');
+			if ((c.trackingSubdomain ?? null) !== trackingSubdomain) changed.push('trackingSubdomain');
 			if ((c.awarenessMessage ?? null) !== awarenessMessage) changed.push('awarenessMessage');
 			if (
 				c.spreadHours !== edit.pace.spreadHours ||
@@ -111,7 +117,7 @@ export function editPausedCampaign(campaignId: string, edit: PausedEdit): Paused
 			)
 				changed.push('pace');
 			tx.update(campaigns)
-				.set({ trackingDomain, awarenessMessage, ...edit.pace })
+				.set({ trackingDomain, trackingSubdomain, awarenessMessage, ...edit.pace })
 				.where(eq(campaigns.id, campaignId))
 				.run();
 			return { ok: true, changed };

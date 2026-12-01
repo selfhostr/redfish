@@ -206,6 +206,18 @@ test('sendRecipient sends to the target with rendered subject + tracking URLs, r
 	expect(evs[0].type).toBe('sent');
 });
 
+test('sendRecipient uses the lure subdomain in tracking links when set', async () => {
+	authorize();
+	db.update(campaigns)
+		.set({ trackingSubdomain: 'office365' })
+		.where(eq(campaigns.id, campaignId))
+		.run();
+	await sendRecipient(recipientId);
+	const html = sentMessages[0].html as string;
+	expect(html).toContain(`https://office365.track.acme.test/t/c/${TOKEN}`);
+	expect(html).not.toContain(`https://track.acme.test/t/c/${TOKEN}`);
+});
+
 test('no attachment is sent when attachmentMode is none (default)', async () => {
 	authorize();
 	await sendRecipient(recipientId);

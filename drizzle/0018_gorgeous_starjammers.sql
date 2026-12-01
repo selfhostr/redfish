@@ -1,0 +1,1 @@
+ALTER TABLE `campaigns` ADD `tracking_subdomain` text;

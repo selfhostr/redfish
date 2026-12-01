@@ -189,6 +189,7 @@ test('edit : domaine de tracking modifié, n’affecte que les envois à venir',
 
 	const res = editPausedCampaign(campaignId, {
 		trackingDomain: 'new.example.test',
+		trackingSubdomain: null,
 		awarenessMessage: null,
 		pace: {
 			spreadHours: null,
@@ -210,12 +211,49 @@ test('edit : domaine de tracking modifié, n’affecte que les envois à venir',
 	expect(sent.sendStatus).toBe('sent');
 });
 
+test('edit : sous-domaine de leurre enregistré puis effacé', async () => {
+	await launchCampaign(campaignId, now);
+	pauseCampaign(campaignId);
+	const set = editPausedCampaign(campaignId, {
+		trackingDomain: 'track.example.test',
+		trackingSubdomain: 'office365',
+		awarenessMessage: null,
+		pace: { spreadHours: null, workingHoursOnly: false, workStartHour: 8, workEndHour: 18 }
+	});
+	expect(set.ok).toBe(true);
+	if (set.ok) expect(set.changed).toContain('trackingSubdomain');
+	expect(campaign().trackingSubdomain).toBe('office365');
+
+	const clear = editPausedCampaign(campaignId, {
+		trackingDomain: 'track.example.test',
+		trackingSubdomain: '',
+		awarenessMessage: null,
+		pace: { spreadHours: null, workingHoursOnly: false, workStartHour: 8, workEndHour: 18 }
+	});
+	expect(clear.ok).toBe(true);
+	expect(campaign().trackingSubdomain).toBeNull();
+});
+
+test('edit : sous-domaine de leurre invalide refusé', async () => {
+	await launchCampaign(campaignId, now);
+	pauseCampaign(campaignId);
+	const res = editPausedCampaign(campaignId, {
+		trackingDomain: 'track.example.test',
+		trackingSubdomain: 'bad label',
+		awarenessMessage: null,
+		pace: { spreadHours: null, workingHoursOnly: false, workStartHour: 8, workEndHour: 18 }
+	});
+	expect(res.ok).toBe(false);
+	expect(campaign().trackingSubdomain).toBeNull();
+});
+
 test('edit : domaine invalide refusé, campagne inchangée', async () => {
 	await launchCampaign(campaignId, now);
 	pauseCampaign(campaignId);
 	const before = campaign().trackingDomain;
 	const res = editPausedCampaign(campaignId, {
 		trackingDomain: '   ',
+		trackingSubdomain: null,
 		awarenessMessage: null,
 		pace: { spreadHours: null, workingHoursOnly: false, workStartHour: 8, workEndHour: 18 }
 	});
@@ -227,6 +265,7 @@ test('edit : refusé si la campagne n’est pas en pause', async () => {
 	await launchCampaign(campaignId, now);
 	const res = editPausedCampaign(campaignId, {
 		trackingDomain: 'new.example.test',
+		trackingSubdomain: null,
 		awarenessMessage: null,
 		pace: { spreadHours: null, workingHoursOnly: false, workStartHour: 8, workEndHour: 18 }
 	});
@@ -239,6 +278,7 @@ test('edit : nouveau rythme d’envoi appliqué à la reprise (étalement depuis
 	pauseCampaign(campaignId);
 	editPausedCampaign(campaignId, {
 		trackingDomain: 'track.example.test',
+		trackingSubdomain: null,
 		awarenessMessage: null,
 		pace: { spreadHours: 24, workingHoursOnly: false, workStartHour: 8, workEndHour: 18 }
 	});

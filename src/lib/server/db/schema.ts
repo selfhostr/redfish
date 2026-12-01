@@ -243,6 +243,8 @@ export const campaigns = sqliteTable(
 			.notNull()
 			.default('draft'),
 		trackingDomain: text('tracking_domain').notNull(),
+		/** Sous-domaine de leurre optionnel (p. ex. `office365`) préfixé au domaine de tracking. */
+		trackingSubdomain: text('tracking_subdomain'),
 		awarenessMessage: text('awareness_message'),
 		scheduledAt: integer('scheduled_at', { mode: 'timestamp' }),
 		/** Motif du dernier échec de lancement programmé (campagne repassée en brouillon). */

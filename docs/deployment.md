@@ -28,7 +28,9 @@ and is not sent over HTTP.
   and Cloudflare do by default).
 - `DASHBOARD_HOST` / `TRACKING_HOST`: two distinct host names, for example
   `redfish.example.org` and `go.example.org`. The proxy routes both to the same
-  app and must forward the original `Host` header. See
+  app and must forward the original `Host` header. `TRACKING_HOST` is the base
+  tracking host; any subdomain of it is also served as tracking, which enables
+  the optional per-campaign lure subdomains (see below). See
   [csp-hosts.md](csp-hosts.md).
 - `ADDRESS_HEADER` (and `XFF_DEPTH`; both are adapter-node options): see below.
 
@@ -70,6 +72,43 @@ ingress:
     service: http://web:3000
   - service: http_status:404
 ```
+
+### Lure subdomains (optional)
+
+A campaign can prepend a brand-shaped subdomain to its tracking links, for
+example `office365.go.example.org` or `post.go.example.org`, to make the URL look
+more legitimate to the target. Only the base domain actually matters; the
+subdomain is a social-engineering lure. It is set per campaign (an optional
+field on the campaign form) and needs no code or per-campaign server change, but
+the host must resolve and serve HTTPS for any subdomain:
+
+- **Wildcard DNS**: a record `*.go.example.org` pointing to the same place as the
+  base tracking host, so every subdomain reaches the app.
+- **Wildcard TLS certificate**: a certificate valid for `*.go.example.org`, so the
+  padlock holds on every subdomain. Let's Encrypt issues one via a DNS-01
+  challenge; most proxies (Caddy, Traefik) automate it, and Cloudflare's
+  Universal SSL already covers one level of wildcard for a proxied zone.
+- **Proxy / tunnel routing**: the subdomains must route to the same app as the
+  base tracking host.
+
+With Cloudflare Tunnel, add a wildcard DNS record and a wildcard ingress rule for
+the tracking host (the dashboard host stays a single exact hostname):
+
+```yaml
+# cloudflared config.yml
+ingress:
+  - hostname: redfish.example.org
+    service: http://web:3000
+  - hostname: go.example.org
+    service: http://web:3000
+  - hostname: '*.go.example.org'
+    service: http://web:3000
+  - service: http_status:404
+```
+
+Without wildcard DNS and a wildcard certificate, a campaign that sets a lure
+subdomain will produce links that do not resolve or warn on HTTPS. The campaign
+pre-launch check flags the effective host and this requirement.
 
 ### Other proxies
 

@@ -7,12 +7,13 @@ import { activeTenantId } from '$lib/server/active-tenant';
 import { audit } from '$lib/server/audit';
 import { createAuthorization, latestValidAuthorization } from '$lib/server/authorization';
 import { createCampaign, latestTrackingDomain, parseSendingPace } from '$lib/server/campaigns';
+import { isValidSubdomain } from '$lib/tracking-host';
 import { listSendingProfiles } from '$lib/server/sending-profiles';
 import { countTargetsByList, listLists } from '$lib/server/targets';
 import { assertTenantAccess, tenantTimezone } from '$lib/server/tenant';
 import type { Actions, PageServerLoad } from './$types';
 
-const emptyDefaults = { trackingDomain: '', authorization: null };
+const emptyDefaults = { trackingDomain: '', trackingSubdomain: '', authorization: null };
 
 async function withTargetCounts(tenantId: string) {
 	const counts = await countTargetsByList(tenantId);
@@ -39,6 +40,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		timezone,
 		defaults: {
 			trackingDomain: (await latestTrackingDomain(tenantId)) ?? '',
+			// Le sous-domaine de leurre est propre à chaque campagne : jamais pré-rempli.
+			trackingSubdomain: '',
 			authorization: lastAuth
 				? {
 						reference: lastAuth.reference,
@@ -81,6 +84,12 @@ export const actions: Actions = {
 		const trackingDomain = str('trackingDomain');
 		if (!name || !scenarioId || !sendingProfileId || !targetListId || !trackingDomain)
 			return fail(400, { error: 'Champs requis manquants' });
+		const trackingSubdomain = str('trackingSubdomain');
+		if (trackingSubdomain && !isValidSubdomain(trackingSubdomain))
+			return fail(400, {
+				error:
+					'Sous-domaine de leurre invalide : lettres, chiffres et tirets, labels séparés par des points.'
+			});
 		const auth = parseAuthorizationFields(str, tenantTimezone(tenantId));
 		if ('error' in auth) return fail(400, { error: auth.error });
 		const { reference, validFrom, validUntil, approvedBy } = auth;
@@ -96,6 +105,7 @@ export const actions: Actions = {
 				sendingProfileId,
 				targetListId,
 				trackingDomain,
+				trackingSubdomain,
 				awarenessMessage: str('awarenessMessage') || null,
 				pace
 			});

@@ -14,6 +14,7 @@ import { renderAwareness, renderEmail, renderLanding } from '$lib/server/scenari
 import type { RenderCtx } from '$lib/server/scenarios/render';
 import type { SendingProfileView } from '$lib/server/sending-profiles';
 import { isValidEmail } from '$lib/server/targets';
+import { isValidSubdomain, normalizeSubdomain, trackingLinkBase } from '$lib/tracking-host';
 
 export type PreflightSeverity = 'error' | 'warning' | 'info';
 export type PreflightSection = 'targets' | 'profile' | 'scenario' | 'schedule' | 'tracking';
@@ -38,7 +39,7 @@ export type PreflightReport = {
 };
 
 export type PreflightInput = {
-	campaign: Pick<Campaign, 'status' | 'trackingDomain' | 'scheduledAt'>;
+	campaign: Pick<Campaign, 'status' | 'trackingDomain' | 'trackingSubdomain' | 'scheduledAt'>;
 	targets: Pick<Target, 'email' | 'anonymizedAt'>[];
 	profile: SendingProfileView | null;
 	scenario: Scenario | null;
@@ -195,23 +196,39 @@ export async function evaluatePreflight(input: PreflightInput): Promise<Prefligh
 
 	// Tracking / ORIGIN
 	const track = campaign.trackingDomain.trim();
-	const trackHost = track ? hostOf(track) : null;
+	const subdomain = normalizeSubdomain(campaign.trackingSubdomain);
+	// Hôte effectif des liens : domaine de base préfixé du sous-domaine de leurre.
+	const effective = trackingLinkBase(track, subdomain);
+	const trackHost = track ? hostOf(effective) : null;
+	if (subdomain && !isValidSubdomain(subdomain))
+		add('tracking', 'error', 'Le sous-domaine de leurre est invalide.');
 	if (!trackHost) add('tracking', 'error', 'Domaine de tracking absent ou invalide.');
 	else {
 		if (/^http:\/\//i.test(track))
 			add('tracking', 'warning', 'Le domaine de tracking utilise http : liens non chiffrés.');
 		const hosts = input.hosts ?? {};
-		if (hosts.tracking && trackHost !== hosts.tracking)
+		// Le tracking est servi si l'hôte effectif est TRACKING_HOST ou l'un de ses
+		// sous-domaines (DNS/certificat joker) ; voir server/hosts.ts.
+		const servedByTracking =
+			!!hosts.tracking &&
+			(trackHost === hosts.tracking || trackHost.endsWith(`.${hosts.tracking}`));
+		if (hosts.tracking && !servedByTracking)
 			add(
 				'tracking',
 				'warning',
-				`Le domaine de tracking (${trackHost}) diffère de TRACKING_HOST (${hosts.tracking}) : les liens ne seront pas servis.`
+				`L’hôte de tracking (${trackHost}) n’est ni TRACKING_HOST (${hosts.tracking}) ni l’un de ses sous-domaines : les liens ne seront pas servis.`
 			);
 		if (hosts.dashboard && trackHost === hosts.dashboard)
 			add(
 				'tracking',
 				'warning',
 				'Le tracking partage l’hôte du tableau de bord (origine commune).'
+			);
+		if (subdomain && isValidSubdomain(subdomain))
+			add(
+				'tracking',
+				'info',
+				`Sous-domaine de leurre : les liens pointeront vers ${trackHost}. Un DNS et un certificat joker (*.${track}) sont requis.`
 			);
 	}
 	if (!input.origin?.trim() && !input.hostHeader?.trim())
