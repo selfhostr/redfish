@@ -40,10 +40,10 @@ its own.
 ```yml
 services:
   web:
-    image: ghcr.io/selfhostr/redfish:latest   # or codefloe.com/selfhostr/redfish:latest
+    image: ghcr.io/selfhostr/redfish:latest # or codefloe.com/selfhostr/redfish:latest
     restart: unless-stopped
     environment:
-      REDFISH_SECRET_KEY: change-me   # openssl rand -base64 32
+      REDFISH_SECRET_KEY: change-me # openssl rand -base64 32
     ports:
       - '127.0.0.1:3000:3000'
     volumes:
@@ -54,7 +54,7 @@ services:
     command: ['node', 'build/worker.js']
     restart: unless-stopped
     environment:
-      REDFISH_SECRET_KEY: change-me   # the same key
+      REDFISH_SECRET_KEY: change-me # the same key
     volumes:
       - ./data:/app/data
 ```
