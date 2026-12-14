@@ -1,38 +1,89 @@
-# redfish
+<p align="center">
+	<img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge">
+	<a href="https://github.com/selfhostr/redfish/stargazers">
+		<img src="https://img.shields.io/github/stars/selfhostr/redfish.svg?style=for-the-badge">
+	</a>
+	<br><br>
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+		<img src="docs/assets/logo-light.svg" width="300" alt="redfish">
+	</picture>
+</p>
 
-A self-hosted platform for authorized security awareness campaigns and training, run against your own organization.
+redfish is a self-hosted platform for authorized security awareness campaigns, run against your own
+organization. It comes as a pre-built Docker image.
 
-[Docs](https://selfhostr.io/redfish/docs/) · Source: [GitHub](https://github.com/selfhostr/redfish) · [CodeFloe (mirror)](https://codefloe.com/selfhostr/redfish)
+- [Quick Setup](#quick-setup)
+- [Full Setup](https://selfhostr.io/redfish/docs/)
+- [Screenshots](https://selfhostr.io/redfish/docs/screenshots/)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+## Project Goal
 
-## Quickstart
-
-```sh
-git clone https://github.com/selfhostr/redfish.git && cd redfish
-cp .env.example .env     # set REDFISH_SECRET_KEY: openssl rand -base64 32
-docker compose up -d
-```
-
-The app answers on <http://localhost:3000> and `GET /health` returns `{"status":"ok"}`. Images: `ghcr.io/selfhostr/redfish` and `codefloe.com/selfhostr/redfish`. The SQLite database lives in `data/`: back it up. Creating the first operator account, production setup and reverse proxy are in the [docs](https://selfhostr.io/redfish/docs/).
+Teams should be able to test and train their own people without sending their staff list to a third
+party. redfish runs on your server, captures no credentials by design, and deletes expired targets on
+its own.
 
 ## Features
 
-- Organizations, targets by CSV import, campaigns with scheduled launch.
-- Per-organization sending profiles, with SMTP credentials encrypted at rest.
-- Open and click tracking through unique links, with detection of mail scanners and bots.
-- A click lands on an awareness page; no credential is captured, by design.
-- Funnel report per campaign, in the browser or as PDF.
-- Bring your own scenarios, created in-app or imported as a JSON bundle.
-- Daily anonymization of expired targets, with configurable retention.
+- Organizations, targets imported by CSV, campaigns with a scheduled launch
+- Sending profiles per organization, with SMTP credentials encrypted at rest
+- Open and click tracking through unique links, with mail scanners and bots detected
+- A click lands on an awareness page: no credential is ever captured
+- Funnel report per campaign, in the browser or as PDF
+- Your own scenarios, written in the app or imported as a JSON bundle
 
-## Limits
+## Quick Setup
 
-- Authorized use only: written agreement from the target organization is required.
-- A single SQLite database and a single worker: it targets one team, not a horizontally scaled service.
-- No scenario is shipped: you create or import your own before running a campaign.
-- Alpha: releases are 0.x and anything may change between minor versions.
+1. [Install Docker](https://docs.docker.com/install/)
+2. Create a docker-compose.yml file similar to this:
+
+```yml
+services:
+  web:
+    image: ghcr.io/selfhostr/redfish:latest   # or codefloe.com/selfhostr/redfish:latest
+    restart: unless-stopped
+    environment:
+      REDFISH_SECRET_KEY: change-me   # openssl rand -base64 32
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - ./data:/app/data
+
+  worker:
+    image: ghcr.io/selfhostr/redfish:latest
+    command: ['node', 'build/worker.js']
+    restart: unless-stopped
+    environment:
+      REDFISH_SECRET_KEY: change-me   # the same key
+    volumes:
+      - ./data:/app/data
+```
+
+This is the bare minimum configuration required. See the [documentation](https://selfhostr.io/redfish/docs/) for more.
+
+3. Bring up your stack by running
+
+```bash
+docker compose up -d
+```
+
+4. Open redfish
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) and create the first operator account as described in
+the [documentation](https://selfhostr.io/redfish/docs/). Use it only with written agreement from the
+organization you test.
+
+## Contributing
+
+Pull requests are welcome against `main`. All checks must pass before a change is merged.
+
+The code is also mirrored on [CodeFloe](https://codefloe.com/selfhostr/redfish).
+
+## Getting Support
+
+1. [Found a bug?](https://github.com/selfhostr/redfish/issues)
+2. [Documentation](https://selfhostr.io/redfish/docs/)
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Provided "as is", without warranty of any kind.
+MIT
