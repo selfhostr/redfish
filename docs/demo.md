@@ -21,3 +21,7 @@ A banner marks every page as a demo with fictional data. The page makes no reque
 ## Content Security Policy
 
 The bootstrap script is moved to a file at build time, so the demo runs under `script-src 'self'` with no inline script. Inline styles are needed (`style-src 'self' 'unsafe-inline'`), as in the app.
+
+## Documentation screenshots
+
+`npm run screenshots` builds the app, starts it on a throwaway database seeded with fictional data (`scripts/seed-screenshots.ts`) and writes WebP captures to `screenshots/out/` (git-ignored, regenerable). Without a local Chromium, run `sh scripts/screenshots-docker.sh`. `SHOTS_SCHEMES=light,dark` captures both colour schemes. Use fictitious data only: `example.com` and the documentation IP ranges.

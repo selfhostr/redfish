@@ -26,7 +26,6 @@ FROM base AS runtime
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/scenarios ./scenarios
 COPY --from=build /app/drizzle ./drizzle
 COPY package.json ./
 RUN mkdir -p data && chown -R node:node /app
