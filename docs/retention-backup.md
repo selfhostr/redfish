@@ -2,7 +2,11 @@
 
 ## Retention (anonymisation)
 
-The `retention` job runs once a day in the worker (the worker seeds it at startup, then each run schedules the next one 24 hours later). For each organization, targets whose campaigns are **all** finished and older than `retentionDays` are anonymised: first and last name cleared, email replaced by `redacted-<id>@redacted.invalid`, `anonymizedAt` set.
+The `retention` job runs once a day in the worker (the worker seeds it at startup, then each run schedules the next one 24 hours later). For each organization, targets whose campaigns are **all** older than the retention period are anonymised: first and last name cleared, email replaced by `redacted-<id>@redacted.invalid`, department and delivery error cleared, tracking token replaced (the received email no longer leads back to the person), `anonymizedAt` set. The period is counted from the end of the campaign, or from the last send for a campaign left paused.
+
+The period is set per client on its settings page: 30 to 1095 days, 365 by default.
+
+Snapshots and external backups keep the data until they expire themselves: choose their lifetime accordingly.
 
 `events` hold no personal data and campaign recipients are kept, so the statistics (funnel) are identical after anonymisation.
 

@@ -35,7 +35,7 @@ In development: `docker compose -f docker-compose.dev.yml run --rm -e SEED_EMAIL
 
 ## Set by the image
 
-The Dockerfile sets `NODE_ENV=production`, `PORT=3000` and `HOST=0.0.0.0`.
+The Dockerfile sets `NODE_ENV=production`, `PORT=3000`, `HOST=0.0.0.0` and `BODY_SIZE_LIMIT=6M`.
 
 ## adapter-node options
 
@@ -47,7 +47,7 @@ These are read by SvelteKit's adapter-node, not by redfish. `ORIGIN` (above), `P
 | `HOST_HEADER`     | Header carrying the original host, for example `x-forwarded-host`.          |
 | `ADDRESS_HEADER`  | Header carrying the client address, for example `X-Forwarded-For`.          |
 | `XFF_DEPTH`       | Number of trusted proxies in `X-Forwarded-For` (use with `ADDRESS_HEADER`). |
-| `BODY_SIZE_LIMIT` | Maximum request body size (default 512K).                                   |
+| `BODY_SIZE_LIMIT` | Maximum request body size (6M in the image, for signed agreements).         |
 
 With host isolation (production), do not set `ORIGIN`: adapter-node would pin every request to that single origin and the tracking host would stop serving `/t/...`. Behind a reverse proxy, set `HOST_HEADER=x-forwarded-host` and `PROTOCOL_HEADER=x-forwarded-proto` so the origin of each request is derived from the proxy. `ORIGIN` remains fine for single-host or local development.
 

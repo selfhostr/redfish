@@ -42,7 +42,8 @@ startup if the variable is missing.
 
 The limiter is in memory: counters are per process and reset on restart, so
 running several instances multiplies the budget. Every `/t/*` route shares one
-per-IP budget (60 requests/minute). The open pixel still returns its image when
+per-IP budget (1200 requests/minute, because a whole company often shares one address), plus 60
+requests/minute per address and link. The open pixel still returns its image when
 limited, but records nothing. Tracking also stores at most one event per
 recipient, event type and automated/human class, so a leaked token cannot grow
 the database.
@@ -89,7 +90,9 @@ redfish.example.org, go.example.org {
 
 Traefik: `X-Forwarded-For` is added by default; do not enable
 `forwardedHeaders.insecure` on the public entrypoint. Nginx: `proxy_set_header Host
-$host;` and `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+$host;`, `proxy_set_header X-Forwarded-Host $host;`, `proxy_set_header X-Forwarded-Proto $scheme;`
+and `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. The proxy must overwrite
+`X-Forwarded-Host`: a client that could set it would bypass host isolation.
 
 Do not log request bodies or `Cookie`/`Authorization` headers.
 

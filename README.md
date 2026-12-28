@@ -20,8 +20,8 @@ organization. It comes as a pre-built Docker image.
 ## Project Goal
 
 Teams should be able to test and train their own people without sending their staff list to a third
-party. redfish runs on your server, captures no credentials by design, and deletes expired targets on
-its own.
+party. redfish runs on your server, captures no credentials by design, and anonymizes
+people on its own once the retention period is over.
 
 ## Features
 
@@ -29,49 +29,76 @@ its own.
 - Sending profiles per organization, with SMTP credentials encrypted at rest
 - Open and click tracking through unique links, with mail scanners and bots detected
 - A click lands on an awareness page: no credential is ever captured
-- Funnel report per campaign, in the browser or as PDF
+- Funnel report per campaign, in the browser or printed as PDF; results per person only if the
+  agreement allows it
+- Signed agreement attached to the campaign, access and erasure requests, retention period per client
 - Your own scenarios, written in the app or imported as a JSON bundle
 
 ## Quick Setup
+
+redfish needs a server with Docker, two host names pointing to it (one for the dashboard, one for the
+tracking links) and a reverse proxy that provides HTTPS.
 
 1. [Install Docker](https://docs.docker.com/install/)
 2. Create a docker-compose.yml file similar to this:
 
 ```yml
+x-redfish: &redfish
+  image: ghcr.io/selfhostr/redfish:latest
+  restart: unless-stopped
+  environment:
+    REDFISH_SECRET_KEY: change-me # openssl rand -base64 32
+    DASHBOARD_HOST: redfish.example.org
+    TRACKING_HOST: go.example.org
+    HOST_HEADER: x-forwarded-host
+    PROTOCOL_HEADER: x-forwarded-proto
+    ADDRESS_HEADER: x-forwarded-for
+  volumes:
+    - ./data:/app/data
+
 services:
   web:
-    image: ghcr.io/selfhostr/redfish:latest # or codefloe.com/selfhostr/redfish:latest
-    restart: unless-stopped
-    environment:
-      REDFISH_SECRET_KEY: change-me # openssl rand -base64 32
+    <<: *redfish
     ports:
       - '127.0.0.1:3000:3000'
-    volumes:
-      - ./data:/app/data
 
   worker:
-    image: ghcr.io/selfhostr/redfish:latest
+    <<: *redfish
     command: ['node', 'build/worker.js']
-    restart: unless-stopped
-    environment:
-      REDFISH_SECRET_KEY: change-me # the same key
-    volumes:
-      - ./data:/app/data
+    depends_on:
+      web:
+        condition: service_healthy
 ```
 
-This is the bare minimum configuration required. See the [documentation](https://selfhostr.io/redfish/docs/) for more.
-
-3. Bring up your stack by running
+3. Bring up your stack and create the first account
 
 ```bash
+mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d
+docker compose run --rm -e SEED_EMAIL=you@example.org -e SEED_PASSWORD='a-long-password' \
+  -e SEED_ROLE=superadmin web node build/seed.js
 ```
 
-4. Open redfish
+4. Point your reverse proxy at `127.0.0.1:3000` for both host names, for example with Caddy:
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000) and create the first operator account as described in
-the [documentation](https://selfhostr.io/redfish/docs/). Use it only with written agreement from the
-organization you test.
+```
+redfish.example.org, go.example.org {
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Then sign in at `https://redfish.example.org`. The `install.sh` script does all of this interactively. See
+the [documentation](https://selfhostr.io/redfish/docs/) for more, and [Microsoft 365](docs/microsoft-365.md)
+before a campaign on a Microsoft 365 tenant.
+
+Use redfish only with written agreement from the organization you test.
+
+## Limits
+
+- The interface is in French only. Scenarios can be in any language.
+- No scenario is shipped: you write or import your own.
+- Open rates are a lower bound: many mail clients block the tracking pixel.
+- Security gateways follow links. redfish filters the ones it recognizes, not all of them.
 
 ## Contributing
 

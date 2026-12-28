@@ -13,7 +13,7 @@ This rule is not optional. The simulated login page never records what a target 
 - the page sends only a display beacon with `navigator.sendBeacon('{{beaconUrl}}')`, never input;
 - reverse proxies must not log request bodies (see [CSP and host isolation](csp-hosts.md)).
 
-The importer enforces the first three and refuses a scenario that breaks them.
+The importer checks the first three. The server also enforces them each time a page is served, whatever the template contains: scripts, field names, frames and redirects are removed, the form can only post to `{{submitUrl}}`, and the beacon is added by the server.
 
 ## Create it in the editor
 
@@ -40,6 +40,12 @@ Write them as `{{name}}`. An unknown name becomes an empty string.
 | `{{submitUrl}}`        | no    | no      | yes     | no        | Form action. Reads nothing.                                        |
 | `{{beaconUrl}}`        | no    | no      | yes     | yes       | Display beacon.                                                    |
 | `{{awarenessMessage}}` | no    | no      | yes     | yes       | The debrief text, escaped. Required in the awareness page.         |
+
+### QR code, attachment, redirect
+
+- **QR code**: tick the option and place `{{qrCode}}` in the email. Scanning it counts as a click.
+- **Attachment**: an HTML file (name ending in `.html`, no script, no form, with `<img src="{{attachmentOpen}}">`) reports that it was opened. A PDF (name ending in `.pdf`) carries the tracked link.
+- **Redirect**: instead of the debrief, send people to a URL of your choice. They then learn nothing from the click: plan a collective debrief.
 
 ### Measuring reports
 
