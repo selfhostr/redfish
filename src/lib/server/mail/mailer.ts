@@ -31,6 +31,12 @@ export async function buildTransport(profile: TransportProfile): Promise<Transpo
 		port: profile.port,
 		// SMTPS implicite sur 465 ; STARTTLS (mise à niveau) sur les autres ports.
 		secure: profile.port === 465,
+		// Délais plus courts que le bail d'un job (LEASE_MS, 5 min) : un serveur lent
+		// ou muet libère le worker bien avant qu'un autre ne puisse reprendre le job,
+		// ce qui évite qu'un envoi traîne pendant qu'un second worker le reprend.
+		connectionTimeout: 60_000,
+		greetingTimeout: 30_000,
+		socketTimeout: 90_000,
 		// Hors 465, STARTTLS est OBLIGATOIRE : on refuse d'envoyer en clair si le
 		// serveur n'annonce pas STARTTLS (p. ex. sur 587), au lieu de dégrader.
 		requireTLS: profile.port !== 465,

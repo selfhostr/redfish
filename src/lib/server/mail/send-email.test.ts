@@ -32,6 +32,7 @@ import {
 	campaignRecipients,
 	campaigns,
 	events,
+	jobs,
 	scenarios,
 	sendingProfiles,
 	targetLists,
@@ -62,6 +63,7 @@ beforeEach(() => {
 	vi.setSystemTime(now);
 	sentMessages.length = 0;
 	transportOptions.length = 0;
+	db.delete(jobs).run();
 	db.delete(events).run();
 	db.delete(campaignRecipients).run();
 	db.delete(authorizations).run();
@@ -167,13 +169,33 @@ test('buildTrackingUrls builds the five endpoints from domain + token', () => {
 	expect(urls.awareness).toBe(`https://track.acme.test/t/a/${TOKEN}`);
 });
 
+test('a second run never sends a second mail (idempotent after a lease takeover)', async () => {
+	authorize();
+	await sendRecipient(recipientId);
+	await sendRecipient(recipientId);
+	expect(sentMessages).toHaveLength(1);
+	expect(db.select().from(events).where(eq(events.type, 'sent')).all()).toHaveLength(1);
+});
+
+test('a recipient left mid-send (sentAt set, still pending) is never resent', async () => {
+	authorize();
+	// Simule un worker tué entre l'acceptation SMTP et l'écriture « sent ».
+	db.update(campaignRecipients)
+		.set({ sentAt: new Date(), sendStatus: 'pending' })
+		.where(eq(campaignRecipients.id, recipientId))
+		.run();
+	await sendRecipient(recipientId);
+	expect(sentMessages).toHaveLength(0);
+});
+
 test('sendRecipient sends to the target with rendered subject + tracking URLs, records SENT', async () => {
 	authorize();
 	await sendRecipient(recipientId);
 
 	expect(sentMessages).toHaveLength(1);
 	const msg = sentMessages[0];
-	expect(msg.to).toBe('alice.martin@acme.test');
+	// Adresse passée en objet (name vide) pour qu'une adresse ne puisse pas en cacher une autre.
+	expect(msg.to).toEqual({ name: '', address: 'alice.martin@acme.test' });
 	expect(typeof msg.subject).toBe('string');
 	expect((msg.subject as string).length).toBeGreaterThan(0);
 	expect(msg.from).toEqual({ name: 'Équipe IT', address: 'it@acme.test' });
@@ -427,4 +449,47 @@ test('an invalid headersJson does not block the send (no custom headers applied)
 		.where(eq(campaignRecipients.id, recipientId))
 		.get()!;
 	expect(rec.sendStatus).toBe('sent');
+});
+
+test('hors des heures ouvrées, le destinataire est replanifié au lieu d’être envoyé', async () => {
+	// Campagne en heures ouvrées 8h-18h, fuseau du client Europe/Zurich.
+	db.update(tenants).set({ timezone: 'Europe/Zurich' }).run();
+	db.update(campaigns)
+		.set({ workingHoursOnly: true, workStartHour: 8, workEndHour: 18 })
+		.where(eq(campaigns.id, campaignId))
+		.run();
+	// 03:00 UTC = 05:00 à Zurich (avant 8h) : hors fenêtre, p. ex. après une panne
+	// du worker qui a rendu tous les jobs dus en pleine nuit.
+	vi.setSystemTime(new Date('2026-06-01T03:00:00Z'));
+
+	await expect(sendRecipient(recipientId)).resolves.toBeUndefined();
+
+	// Rien n'est parti ; le destinataire reste en attente.
+	expect(sentMessages).toHaveLength(0);
+	const rec = db
+		.select()
+		.from(campaignRecipients)
+		.where(eq(campaignRecipients.id, recipientId))
+		.get()!;
+	expect(rec.sendStatus).toBe('pending');
+	expect(rec.sentAt).toBeNull();
+
+	// Un nouveau job send-email est mis en file pour la prochaine ouverture : 8h à
+	// Zurich = 06:00 UTC le même jour.
+	const queued = db.select().from(jobs).where(eq(jobs.type, 'send-email')).all();
+	expect(queued).toHaveLength(1);
+	expect(queued[0].runAt).toEqual(new Date('2026-06-01T06:00:00Z'));
+});
+
+test('pendant les heures ouvrées, l’envoi a lieu normalement', async () => {
+	db.update(tenants).set({ timezone: 'Europe/Zurich' }).run();
+	db.update(campaigns)
+		.set({ workingHoursOnly: true, workStartHour: 8, workEndHour: 18 })
+		.where(eq(campaigns.id, campaignId))
+		.run();
+	authorize();
+	// now = 12:00 UTC = 14:00 à Zurich : dans la fenêtre.
+	await expect(sendRecipient(recipientId)).resolves.toBeUndefined();
+	expect(sentMessages).toHaveLength(1);
+	expect(db.select().from(jobs).where(eq(jobs.type, 'send-email')).all()).toHaveLength(0);
 });

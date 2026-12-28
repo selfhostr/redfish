@@ -85,9 +85,22 @@ export async function renderAttachment(
 	return renderAttachmentContent(await loadScenarioContent(scenario), ctx);
 }
 
-/** Restreint le texte au répertoire WinAnsi (ASCII + Latin-1), sans échec d'encodage. */
+/**
+ * Prépare le texte pour l'encodage WinAnsi de la police standard (pdf-lib), sans
+ * échec ni perte des caractères français courants : les apostrophes et guillemets
+ * typographiques, le tiret demi-cadratin et les points de suspension sont ramenés
+ * à leur équivalent ASCII ; l'euro et œ/Œ (présents dans WinAnsi) sont conservés.
+ * Les caractères vraiment hors répertoire deviennent « ? ».
+ */
 function toWinAnsi(text: string): string {
-	return text.replace(/\r\n?/g, '\n').replace(/[^\n\x20-\x7E\u00a0-\u00ff]/g, '?');
+	return text
+		.replace(/\r\n?/g, '\n')
+		.replace(/[\u2018\u2019\u201A\u2032\u2035]/g, "'")
+		.replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+		.replace(/[\u2013\u2014\u2212]/g, '-')
+		.replace(/\u2026/g, '...')
+		.replace(/\u00a0|\u202f/g, ' ')
+		.replace(/[^\n\x20-\x7e\u00a1-\u00ff\u20ac\u0152\u0153]/g, '?');
 }
 
 /** Libellé du lien cliquable affiché dans le PDF. */

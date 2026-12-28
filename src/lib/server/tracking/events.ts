@@ -68,7 +68,32 @@ export async function recordEvent(
 	const sentAt = sentEvent?.createdAt ?? recipient.sentAt ?? null;
 	const msSinceSent = sentAt ? now.getTime() - sentAt.getTime() : null;
 
-	const { uaCategory, isAutomated } = qualifyScanner(opts.ua ?? null, msSinceSent);
+	const verdict = qualifyScanner(opts.ua ?? null, msSinceSent);
+	const uaCategory = verdict.uaCategory;
+	let isAutomated = verdict.isAutomated;
+
+	// Suite d'un balayage de liens : les événements de la fausse page
+	// (interaction, soumission, sensibilisation) qui suivent de peu un clic
+	// AUTOMATISÉ viennent de la même rafale (la page exécute son JavaScript juste
+	// après que la passerelle a suivi le lien), pas d'un humain. On ne requalifie
+	// que ces événements aval, et seulement sur la base d'un clic automatisé, pour
+	// ne pas confondre avec un vrai signalement qui suit celui d'un robot.
+	const PAGE_EVENTS = ['page_interaction', 'form_submitted', 'awareness_viewed'];
+	if (!isAutomated && PAGE_EVENTS.includes(type)) {
+		const recentAutoClick = db
+			.select({ id: events.id })
+			.from(events)
+			.where(
+				and(
+					eq(events.campaignRecipientId, recipient.id),
+					eq(events.type, 'clicked'),
+					eq(events.isAutomated, true),
+					gte(events.createdAt, new Date(now.getTime() - LINK_SWEEP_MS))
+				)
+			)
+			.get();
+		if (recentAutoClick) isAutomated = true;
+	}
 
 	// Plafond anti-croissance : au plus UNE ligne par (destinataire, type,
 	// isAutomated). Les entonnoirs comptent des destinataires distincts, donc la
@@ -126,11 +151,15 @@ export function recordManualReports(
 	campaignId: string,
 	emails: string[]
 ): { matched: string[]; unmatched: string[] } {
+	// Seuls les destinataires réellement envoyés : on ne peut pas signaler un
+	// message qu'on n'a pas reçu, et le compter fausserait le taux de signalement.
 	const rows = db
 		.select({ id: campaignRecipients.id, email: targets.email })
 		.from(campaignRecipients)
 		.innerJoin(targets, eq(campaignRecipients.targetId, targets.id))
-		.where(eq(campaignRecipients.campaignId, campaignId))
+		.where(
+			and(eq(campaignRecipients.campaignId, campaignId), eq(campaignRecipients.sendStatus, 'sent'))
+		)
 		.all();
 	const byEmail = new Map(rows.map((r) => [r.email.trim().toLowerCase(), r.id]));
 	const matched: string[] = [];

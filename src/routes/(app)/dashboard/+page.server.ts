@@ -35,15 +35,17 @@ const emptyAggregate = (): Aggregate => ({
 	reported: 0
 });
 
+// Les taux agrègent les interactions HUMAINES probables (comme le rapport) : un
+// scanner de sécurité ne doit pas gonfler les taux d'ouverture ou de clic.
 const addFunnel = (a: Aggregate, f: Funnel): Aggregate => ({
 	recipients: a.recipients + f.recipients,
 	sent: a.sent + f.sent,
-	opened: a.opened + f.opened,
-	clicked: a.clicked + f.clicked,
-	pageInteraction: a.pageInteraction + f.pageInteraction,
-	formSubmitted: a.formSubmitted + f.formSubmitted,
-	awarenessViewed: a.awarenessViewed + f.awarenessViewed,
-	reported: a.reported + f.reported
+	opened: a.opened + f.human.opened,
+	clicked: a.clicked + f.human.clicked,
+	pageInteraction: a.pageInteraction + f.human.pageInteraction,
+	formSubmitted: a.formSubmitted + f.human.formSubmitted,
+	awarenessViewed: a.awarenessViewed + f.human.awarenessViewed,
+	reported: a.reported + f.human.reported
 });
 
 /** Alerte discrète sur la file (agrégats seulement, aucun détail de job), null si tout va bien. */

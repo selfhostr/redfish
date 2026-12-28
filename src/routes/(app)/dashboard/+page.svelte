@@ -54,13 +54,14 @@
 		const f = data.featured?.funnel;
 		if (!f) return [];
 		const base = Math.max(f.sent, 1);
+		// Interactions humaines probables, comme le rapport et les taux ci-dessus.
 		return [
 			{ label: funnelLabels.sent, value: f.sent },
-			{ label: funnelLabels.opened, value: f.opened },
-			{ label: funnelLabels.clicked, value: f.clicked },
-			{ label: funnelLabels.pageInteraction, value: f.pageInteraction },
-			{ label: funnelLabels.formSubmitted, value: f.formSubmitted },
-			{ label: funnelLabels.awarenessViewed, value: f.awarenessViewed }
+			{ label: funnelLabels.opened, value: f.human.opened },
+			{ label: funnelLabels.clicked, value: f.human.clicked },
+			{ label: funnelLabels.pageInteraction, value: f.human.pageInteraction },
+			{ label: funnelLabels.formSubmitted, value: f.human.formSubmitted },
+			{ label: funnelLabels.awarenessViewed, value: f.human.awarenessViewed }
 		].map((s) => ({ ...s, width: Math.round((s.value / base) * 100) }));
 	});
 </script>
@@ -280,22 +281,22 @@
 							</div>
 							<div>
 								<dt class="text-ink-dim">Clics</dt>
-								<dd class="text-ink">{r.funnel.clicked}</dd>
+								<dd class="text-ink">{r.funnel.human.clicked}</dd>
 							</div>
 							<div>
 								<dt class="text-ink-dim">Formulaires</dt>
-								<dd class="text-ink">{r.funnel.formSubmitted}</dd>
+								<dd class="text-ink">{r.funnel.human.formSubmitted}</dd>
 							</div>
 						</dl>
 						<div class="flex items-center gap-2">
 							<div class="h-1.5 grow overflow-hidden rounded-flat bg-surface-2">
 								<div
 									class="h-1.5 rounded-flat bg-ink-dim"
-									style="width: {pct(r.funnel.opened, r.funnel.sent)}%"
+									style="width: {pct(r.funnel.human.opened, r.funnel.sent)}%"
 								></div>
 							</div>
 							<span class="rf-meta whitespace-nowrap">
-								Ouverts {ratePct(r.funnel.opened, r.funnel.sent)}
+								Ouverts {ratePct(r.funnel.human.opened, r.funnel.sent)}
 							</span>
 						</div>
 					</li>
@@ -341,18 +342,18 @@
 								</td>
 								<td class="px-4 py-3"><StatusPill status={r.status} /></td>
 								<td class="px-4 py-3 text-right text-ink">{r.funnel.sent}</td>
-								<td class="px-4 py-3 text-right text-ink">{r.funnel.clicked}</td>
-								<td class="px-4 py-3 text-right text-ink">{r.funnel.formSubmitted}</td>
+								<td class="px-4 py-3 text-right text-ink">{r.funnel.human.clicked}</td>
+								<td class="px-4 py-3 text-right text-ink">{r.funnel.human.formSubmitted}</td>
 								<td class="px-4 py-3">
 									<div class="flex items-center gap-2">
 										<div class="h-1.5 w-20 overflow-hidden rounded-flat bg-surface-2">
 											<div
 												class="h-1.5 rounded-flat bg-ink-dim"
-												style="width: {pct(r.funnel.opened, r.funnel.sent)}%"
+												style="width: {pct(r.funnel.human.opened, r.funnel.sent)}%"
 											></div>
 										</div>
 										<span class="rf-meta whitespace-nowrap">
-											{ratePct(r.funnel.opened, r.funnel.sent)}
+											{ratePct(r.funnel.human.opened, r.funnel.sent)}
 										</span>
 									</div>
 								</td>

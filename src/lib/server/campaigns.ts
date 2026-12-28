@@ -139,6 +139,10 @@ export async function scheduleCampaign(
 	const campaign = await getCampaign(campaignId);
 	if (!campaign) throw new Error('Campagne introuvable');
 	if (campaign.status !== 'draft') throw new Error('Seul un brouillon peut être programmé');
+	// Une date déjà passée partirait au prochain contrôle (moins de 2 min), sans
+	// l'étalement prévu : on la refuse plutôt que de lancer par surprise.
+	if (scheduledAt.getTime() <= now.getTime())
+		throw new Error('La date de programmation doit être dans le futur.');
 	const atNow = await canSendCampaign(campaignId, now);
 	if (!atNow.ok) throw new Error(`Envoi bloqué : ${atNow.reason}`);
 	// L'autorisation doit couvrir l'instant d'envoi programmé.

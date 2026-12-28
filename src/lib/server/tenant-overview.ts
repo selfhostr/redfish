@@ -37,7 +37,8 @@ export async function overviewForTenant(tenant: Tenant): Promise<TenantOverview>
 	let lastClickRate: number | null = null;
 	if (lastDone) {
 		const f = await campaignFunnel(lastDone.id);
-		lastClickRate = f.sent > 0 ? f.clicked / f.sent : null;
+		// Clics humains probables, comme le rapport : un scanner ne doit pas gonfler le taux.
+		lastClickRate = f.sent > 0 ? f.human.clicked / f.sent : null;
 	}
 	const last = campaigns[0];
 	return {

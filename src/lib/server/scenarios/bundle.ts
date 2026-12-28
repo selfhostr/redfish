@@ -1,6 +1,7 @@
 import mjml2html from 'mjml';
+import { and, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { scenarios } from '$lib/server/db/schema';
+import { campaigns, scenarios } from '$lib/server/db/schema';
 import { parseTags } from '$lib/scenario-labels';
 import { getScenario } from './loader';
 import { loadScenarioContent } from './render';
@@ -61,9 +62,12 @@ const KEY_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
  * à l'opérateur. Toute violation de validation lève cette erreur.
  */
 export class BundleImportError extends Error {
-	constructor(message: string) {
+	/** `key_exists` : la clé existe déjà et le remplacement n'a pas été confirmé. */
+	code?: string;
+	constructor(message: string, opts: { code?: string } = {}) {
 		super(message);
 		this.name = 'BundleImportError';
+		this.code = opts.code;
 	}
 }
 
@@ -256,7 +260,10 @@ async function validateEmailMjml(email: string): Promise<void> {
  * base avec `source='imported'`, `path=null` et `enabled=true`. Renvoie la clé.
  * Lève {@link BundleImportError} (message affichable) pour toute entrée invalide.
  */
-export async function importBundle(input: unknown): Promise<{ key: string }> {
+export async function importBundle(
+	input: unknown,
+	opts: { overwrite?: boolean } = {}
+): Promise<{ key: string }> {
 	const raw = parseInput(input);
 
 	if (raw.schemaVersion !== BUNDLE_SCHEMA_VERSION) {
@@ -360,6 +367,25 @@ export async function importBundle(input: unknown): Promise<{ key: string }> {
 		throw new BundleImportError(
 			`La clé « ${key} » est déjà utilisée par un scénario livré. Renommez l’import.`
 		);
+	}
+	if (existing) {
+		// Écraser un scénario en plein usage changerait les mails encore à partir et
+		// la page des mails déjà reçus : interdit tant qu'une campagne l'envoie.
+		const sending = db
+			.select({ id: campaigns.id })
+			.from(campaigns)
+			.where(and(eq(campaigns.scenarioId, existing.id), eq(campaigns.status, 'sending')))
+			.get();
+		if (sending)
+			throw new BundleImportError(
+				`La clé « ${key} » appartient à un scénario utilisé par une campagne en cours d’envoi. Attendez la fin de l’envoi.`
+			);
+		// Sinon, remplacement seulement si l'appelant l'a confirmé.
+		if (!opts.overwrite)
+			throw new BundleImportError(
+				`La clé « ${key} » existe déjà. Confirmez le remplacement pour mettre ce scénario à jour.`,
+				{ code: 'key_exists' }
+			);
 	}
 
 	validateLanding(landing);

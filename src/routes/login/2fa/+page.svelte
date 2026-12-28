@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '../../../app.css';
 	import { enhance } from '$app/forms';
 	import { Button, Field, ErrorNotice } from '$lib/components/ui';
 	import type { ActionData } from './$types';

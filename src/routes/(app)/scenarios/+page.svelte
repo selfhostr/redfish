@@ -93,6 +93,13 @@
 
 	{#if form?.error}
 		<ErrorNotice message={form.error} />
+		{#if form && 'confirmOverwrite' in form && form.confirmOverwrite && 'json' in form}
+			<form method="POST" action="?/import" use:enhance class="mt-2">
+				<input type="hidden" name="json" value={form.json} />
+				<input type="hidden" name="overwrite" value="true" />
+				<Button type="submit" variant="danger" size="sm">Remplacer le scénario existant</Button>
+			</form>
+		{/if}
 	{:else if form && 'removed' in form}
 		<p role="status" class="text-ink">
 			{form.removed === 'deleted' ? 'Scénario supprimé' : 'Scénario archivé'} :

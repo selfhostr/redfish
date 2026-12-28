@@ -392,9 +392,15 @@ test('import refusé : version de schéma inconnue', async () => {
 	).rejects.toBeInstanceOf(BundleImportError);
 });
 
-test('import : met à jour une clé déjà importée (upsert)', async () => {
+test('import : une clé déjà importée exige la confirmation du remplacement', async () => {
 	await importBundle(makeBundle({ key: 'maj', title: 'Avant' }));
-	await importBundle(makeBundle({ key: 'maj', title: 'Après' }));
+	// Sans overwrite : refus explicite (code key_exists), rien n'est écrasé.
+	await expect(importBundle(makeBundle({ key: 'maj', title: 'Après' }))).rejects.toMatchObject({
+		code: 'key_exists'
+	});
+	expect(db.select().from(scenarios).where(eq(scenarios.key, 'maj')).get()?.title).toBe('Avant');
+	// Avec overwrite : mise à jour en place.
+	await importBundle(makeBundle({ key: 'maj', title: 'Après' }), { overwrite: true });
 	const rows = db.select().from(scenarios).where(eq(scenarios.key, 'maj')).all();
 	expect(rows.length).toBe(1);
 	expect(rows[0].title).toBe('Après');

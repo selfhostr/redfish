@@ -124,7 +124,8 @@ export const actions: Actions = {
 
 		let key: string;
 		try {
-			({ key } = await importBundle(bundle));
+			// Édition en place du même scénario : le remplacement est voulu.
+			({ key } = await importBundle(bundle, { overwrite: true }));
 		} catch (e) {
 			const message =
 				e instanceof BundleImportError

@@ -21,7 +21,10 @@ export function isValidLocale(locale: string): boolean {
 	return (LOCALES as readonly string[]).includes(locale);
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Les caractères `, ; : < > ( ) " \ [ ]` sont refusés : nodemailer les lit comme
+// des séparateurs d'adresses ou des commentaires, si bien que `a,b@c.ch` enverrait
+// à `b@c.ch`. Une adresse d'annuaire d'entreprise n'en contient jamais.
+const EMAIL_RE = /^[^\s@,;:<>()"\\[\]]+@[^\s@,;:<>()"\\[\]]+\.[^\s@,;:<>()"\\[\]]+$/;
 
 export function normalizeEmail(email: string): string {
 	return email.trim().toLowerCase();
@@ -294,6 +297,16 @@ export async function importCsv(
 			toInsert.push(toValues(listId, tenantId, email, { ...row, email }));
 		}
 	});
-	if (toInsert.length) db.insert(targets).values(toInsert).run();
+	// Insertion par blocs dans une transaction : au-delà d'environ 5000 lignes, un
+	// seul INSERT dépasse la limite de variables de SQLite (« too many SQL variables »).
+	if (toInsert.length) {
+		const CHUNK = 400;
+		db.transaction((tx) => {
+			for (let i = 0; i < toInsert.length; i += CHUNK)
+				tx.insert(targets)
+					.values(toInsert.slice(i, i + CHUNK))
+					.run();
+		});
+	}
 	return { imported: toInsert.length, skipped, errors };
 }

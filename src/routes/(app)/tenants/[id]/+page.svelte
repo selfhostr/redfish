@@ -76,7 +76,14 @@
 			{#snippet header()}
 				<h2 class="rf-title">Contact et fuseau horaire</h2>
 			{/snippet}
-			<form method="POST" action="?/update" use:enhance class="flex flex-col gap-4">
+			<form
+				method="POST"
+				action="?/update"
+				use:enhance={() =>
+					({ update }) =>
+						update({ reset: false })}
+				class="flex flex-col gap-4"
+			>
 				<div class="grid gap-4 md:grid-cols-2">
 					<Field
 						label="Nom du contact"

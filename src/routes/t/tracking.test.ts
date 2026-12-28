@@ -422,6 +422,19 @@ test('a gateway following every link at once counts as automated, not as a click
 	expect(f).toMatchObject({ clicked: 1, reported: 1 });
 });
 
+test('page events right after an automated click are themselves automated', async () => {
+	ageSend();
+	const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36';
+	// Clic puis signalement groupés : balayage détecté, clic marqué automatisé.
+	await thrown(() => clickGet(makeEvent(TOKEN, { ua }) as never));
+	await reportLoad(makeEvent(TOKEN, { ua }) as never);
+	// La fausse page exécute ensuite son JavaScript : interaction + soumission.
+	await beaconPost(makeEvent(TOKEN, { ua }) as never);
+	await thrown(() => submitPost(makeEvent(TOKEN, { ua }) as never));
+	expect(eventsOfType('page_interaction').every((e) => e.isAutomated)).toBe(true);
+	expect(eventsOfType('form_submitted').every((e) => e.isAutomated)).toBe(true);
+});
+
 test('opening the message in Outlook is a human open', async () => {
 	ageSend();
 	const ua =

@@ -154,6 +154,42 @@ test('a target shared with a recent campaign is kept', async () => {
 	expect((await anonymizeExpired()).anonymized).toBe(0);
 });
 
+test('a draft or scheduled campaign keeps its people, even past the cutoff', async () => {
+	for (const status of ['draft', 'scheduled'] as const) {
+		const c = await setup(`${status}-person`, 400);
+		db.update(campaigns).set({ status }).where(eq(campaigns.id, c.campaignId)).run();
+	}
+	expect((await anonymizeExpired()).anonymized).toBe(0);
+});
+
+test('a list prepared in advance for a scheduled campaign is not deleted before launch', async () => {
+	// Cible ancienne, encore sans destinataire (les destinataires naissent au
+	// lancement), rattachée à une liste visée par une campagne programmée.
+	const t = db
+		.insert(targets)
+		.values({
+			listId,
+			tenantId,
+			firstName: 'prep',
+			lastName: 'prep',
+			email: 'prep@x.test',
+			createdAt: new Date(Date.now() - 400 * DAY)
+		})
+		.returning()
+		.get();
+	const c = await createCampaign({
+		tenantId,
+		name: 'programmee',
+		scenarioId,
+		sendingProfileId: profileId,
+		targetListId: listId,
+		trackingDomain: 'track.example.test'
+	});
+	db.update(campaigns).set({ status: 'scheduled' }).where(eq(campaigns.id, c.id)).run();
+	expect(await anonymizeExpired()).toEqual({ anonymized: 0, deleted: 0 });
+	expect(db.select().from(targets).where(eq(targets.id, t.id)).get()).toBeDefined();
+});
+
 test("respects each tenant's retentionDays", async () => {
 	db.update(tenants).set({ retentionDays: 500 }).where(eq(tenants.id, tenantId)).run();
 	await setup('old', 400);

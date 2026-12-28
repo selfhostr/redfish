@@ -386,7 +386,14 @@
 								destinataires encore en attente sont replanifiés à partir de maintenant.
 							</p>
 
-							<form method="POST" action="?/edit" use:enhance class="flex flex-col gap-4">
+							<form
+								method="POST"
+								action="?/edit"
+								use:enhance={() =>
+									({ update }) =>
+										update({ reset: false })}
+								class="flex flex-col gap-4"
+							>
 								<Field
 									label="Domaine de tracking"
 									name="trackingDomain"

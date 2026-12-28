@@ -39,9 +39,11 @@
 			method="POST"
 			action="?/update"
 			use:enhance={() =>
-				async ({ update }) => {
+				async ({ update, result }) => {
 					await update();
-					editing = null;
+					// Ne fermer que si l'enregistrement a réussi : sinon on garde la saisie
+					// et le message d'erreur (adresse en double, nom vide).
+					if (result.type === 'success') editing = null;
 				}}
 			class="flex flex-col gap-2"
 		>
@@ -76,14 +78,13 @@
 				<form
 					method="POST"
 					action="?/anonymize"
-					use:enhance
-					onsubmit={(e) => {
+					use:enhance={({ cancel }) => {
 						if (
 							!confirm(
 								'Anonymiser définitivement cette personne ? Les statistiques sont conservées.'
 							)
 						)
-							e.preventDefault();
+							cancel();
 					}}
 				>
 					<input type="hidden" name="id" value={t.id} />
@@ -93,9 +94,8 @@
 				<form
 					method="POST"
 					action="?/delete"
-					use:enhance
-					onsubmit={(e) => {
-						if (!confirm('Supprimer définitivement ce destinataire ?')) e.preventDefault();
+					use:enhance={({ cancel }) => {
+						if (!confirm('Supprimer définitivement ce destinataire ?')) cancel();
 					}}
 				>
 					<input type="hidden" name="id" value={t.id} />
@@ -141,9 +141,9 @@
 				action="?/rename"
 				class="flex flex-col gap-3 md:flex-row md:items-end"
 				use:enhance={() =>
-					async ({ update }) => {
+					async ({ update, result }) => {
 						await update({ reset: false });
-						renaming = false;
+						if (result.type === 'success') renaming = false;
 					}}
 			>
 				<Field

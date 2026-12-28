@@ -56,6 +56,9 @@ test('addTarget normalizes email and rejects invalid ones', async () => {
 	expect(t.email).toBe('jean@a.ch');
 	await expect(addTarget(listId, tenantId, { email: 'nope' })).rejects.toThrow();
 	await expect(addTarget(listId, tenantId, { email: 'jean@a.ch' })).rejects.toThrow();
+	// Adresses piégées : refusées, sinon nodemailer y verrait une seconde adresse.
+	for (const bad of ['a,b@a.ch', 'a;b@a.ch', '<a@a.ch>', 'a@a.ch;', '"x"@a.ch', 'a b@a.ch'])
+		await expect(addTarget(listId, tenantId, { email: bad })).rejects.toThrow();
 });
 
 test('a list of another tenant is not accessible', async () => {

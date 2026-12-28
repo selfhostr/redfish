@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import {
 	campaignRecipients,
@@ -14,10 +14,17 @@ import type { RenderCtx } from '$lib/server/scenarios/render';
 import { renderAttachment } from '$lib/server/scenarios/attachment';
 import { QR_CID, QR_CONTENT_TYPE, QR_FILENAME, renderQrPng } from '$lib/server/scenarios/qr';
 import {
+	enqueue,
 	registerFailureHandler,
 	registerHandler,
 	registerRetryHandler
 } from '$lib/server/jobs/queue';
+import { tenantTimezone } from '$lib/server/tenant';
+import {
+	DEFAULT_WORK_END_HOUR,
+	DEFAULT_WORK_START_HOUR,
+	openSegments
+} from '$lib/server/campaigns/stagger';
 import { describeSendError } from '$lib/server/jobs/describe-error';
 import { buildTransport } from '$lib/server/mail/mailer';
 
@@ -67,6 +74,12 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 	// Déjà traité (job repris après expiration du bail) : jamais de second e-mail.
 	if (recipient.sendStatus !== 'pending') return;
 
+	// `sentAt` posé alors que le statut est encore « pending » = un envoi était en
+	// cours puis le worker a été interrompu (arrêt, panne) entre l'acceptation SMTP
+	// et l'écriture. Ne JAMAIS renvoyer : mieux vaut un envoi à vérifier qu'un doublon.
+	// Une tentative qui a échoué proprement a remis `sentAt` à NULL (voir plus bas).
+	if (recipient.sentAt) return;
+
 	const campaign = db.select().from(campaigns).where(eq(campaigns.id, recipient.campaignId)).get();
 	if (!campaign) throw new Error('Campagne introuvable');
 
@@ -85,6 +98,23 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 			)
 			.run();
 		return;
+	}
+
+	// Heures ouvrées : même après une panne du worker (jobs en retard qui
+	// deviennent tous dus d'un coup) ou une relance, ne jamais envoyer en pleine
+	// nuit. Si l'instant courant est hors de la fenêtre ouvrée, replanifier ce seul
+	// destinataire au prochain créneau ouvré au lieu d'envoyer tout de suite.
+	if (campaign.workingHoursOnly) {
+		const wh = {
+			startHour: campaign.workStartHour ?? DEFAULT_WORK_START_HOUR,
+			endHour: campaign.workEndHour ?? DEFAULT_WORK_END_HOUR
+		};
+		const nowMs = Date.now();
+		const nextOpen = openSegments(nowMs, wh, tenantTimezone(campaign.tenantId)).next().value?.[0];
+		if (nextOpen && nextOpen > nowMs) {
+			await enqueue('send-email', { recipientId }, new Date(nextOpen));
+			return;
+		}
 	}
 
 	// Défense TOCTOU : l'autorisation a pu expirer entre le lancement et l'envoi.
@@ -168,26 +198,60 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 			console.warn(`headersJson invalide pour le profil ${profile.id}, en-têtes ignorés`);
 		}
 	}
+	// Réservation atomique AVANT l'envoi : on pose `sentAt` tant que le statut reste
+	// « pending ». SQLite sérialise les écritures, donc un seul worker gagne cette
+	// mise à jour ; un autre (bail repris) verra `changes === 0` et n'enverra pas.
+	// C'est ce qui empêche le double envoi entre deux workers et après une reprise.
+	const claim = db
+		.update(campaignRecipients)
+		.set({ sentAt: new Date() })
+		.where(
+			and(
+				eq(campaignRecipients.id, recipientId),
+				eq(campaignRecipients.sendStatus, 'pending'),
+				isNull(campaignRecipients.sentAt)
+			)
+		)
+		.run();
+	if (claim.changes === 0) return;
+
 	// Une erreur SMTP remonte ici : le handler la propage → le job sera réessayé.
 	// Nom affiché : celui du scénario s'il est renseigné, sinon celui du profil.
 	// L'adresse d'expéditeur reste toujours celle du profil (SPF/DKIM/DMARC).
-	await transport.sendMail({
-		from: {
-			name: scenario.fromName?.trim() || profile.fromName,
-			address: profile.fromAddress
-		},
-		to: target.email,
-		subject,
-		html,
-		headers,
-		attachments: attachments.length > 0 ? attachments : undefined
-	});
+	try {
+		await transport.sendMail({
+			from: {
+				name: scenario.fromName?.trim() || profile.fromName,
+				address: profile.fromAddress
+			},
+			// `address` explicite : jamais le nom, pour qu'une adresse mal formée ne
+			// puisse pas introduire un second destinataire. L'import l'a déjà validée.
+			to: { name: '', address: target.email },
+			subject,
+			html,
+			headers,
+			attachments: attachments.length > 0 ? attachments : undefined
+		});
+	} catch (err) {
+		// Échec propre : on relâche la réservation pour que le réessai renvoie.
+		db.update(campaignRecipients)
+			.set({ sentAt: null })
+			.where(
+				and(eq(campaignRecipients.id, recipientId), eq(campaignRecipients.sendStatus, 'pending'))
+			)
+			.run();
+		throw err;
+	}
 
-	db.update(campaignRecipients)
-		.set({ sendStatus: 'sent', sentAt: new Date(), sendError: null })
-		.where(eq(campaignRecipients.id, recipientId))
-		.run();
-	db.insert(events).values({ campaignRecipientId: recipientId, type: 'sent' }).run();
+	// `sent` et l'événement « envoyé » dans une seule transaction : les taux du
+	// rapport ne peuvent pas diverger si une des deux écritures échoue.
+	db.transaction((tx) => {
+		tx.update(campaignRecipients)
+			.set({ sendStatus: 'sent', sendError: null })
+			.where(eq(campaignRecipients.id, recipientId))
+			.run();
+		tx.insert(events).values({ campaignRecipientId: recipientId, type: 'sent' }).run();
+	});
 }
 
 /**

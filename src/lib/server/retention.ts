@@ -36,7 +36,12 @@ export async function anonymizeExpired(
 						where ${campaignRecipients.targetId} = ${targets.id}
 						and case ${campaigns.status}
 							when 'completed' then coalesce(${campaigns.completedAt}, ${campaigns.createdAt})
+							-- Une campagne pas encore partie (brouillon, programmée, en cours)
+							-- garde ses cibles : on n'efface pas des gens qu'on va contacter.
 							when 'sending' then ${Math.floor(now.getTime() / 1000)}
+							when 'draft' then ${Math.floor(now.getTime() / 1000)}
+							when 'scheduled' then ${Math.floor(now.getTime() / 1000)}
+							-- En pause : le délai court depuis le dernier envoi prévu.
 							else max(${campaigns.createdAt}, coalesce(${campaignRecipients.sentAt}, 0), coalesce(${campaignRecipients.plannedAt}, 0))
 						end > ${Math.floor(cutoff.getTime() / 1000)}
 					)`
@@ -54,7 +59,15 @@ export async function anonymizeExpired(
 				and(
 					eq(targets.tenantId, tenant.id),
 					lte(targets.createdAt, cutoff),
-					sql`not exists (select 1 from ${campaignRecipients} where ${campaignRecipients.targetId} = ${targets.id})`
+					sql`not exists (select 1 from ${campaignRecipients} where ${campaignRecipients.targetId} = ${targets.id})`,
+					// Une campagne brouillon ou programmée ne crée ses destinataires qu'au
+					// lancement : sans ceci, une liste préparée à l'avance serait vidée avant
+					// l'envoi, puis le lancement échouerait sur une liste vide.
+					sql`not exists (
+						select 1 from ${campaigns}
+						where ${campaigns.targetListId} = ${targets.listId}
+						and ${campaigns.status} in ('draft', 'scheduled')
+					)`
 				)
 			)
 			.run().changes;

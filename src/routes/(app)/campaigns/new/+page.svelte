@@ -221,7 +221,7 @@
 							{/if}
 							{#if list && list.targetCount === 0}
 								<div
-									class="rounded-card border border-line-strong border-l-signal bg-signal-bg px-4 py-3 text-ink"
+									class="rounded-card border border-line-strong border-l-warning bg-warning-bg px-4 py-3 text-ink"
 									role="alert"
 								>
 									La liste « {list.name} » ne contient aucun destinataire : la campagne n'enverra rien.

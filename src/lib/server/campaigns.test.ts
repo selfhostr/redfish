@@ -98,6 +98,19 @@ test('scheduleCampaign throws unless a valid authorization exists', async () => 
 	expect(c.scheduledAt?.getTime()).toBe(Math.floor(future.getTime() / 1000) * 1000);
 });
 
+test('scheduleCampaign refuses a date in the past and stays draft', async () => {
+	await createAuthorization({
+		tenantId,
+		campaignId: draftId,
+		reference: 'ACC-1',
+		validFrom: new Date(past.getTime() - 24 * H),
+		validUntil: future,
+		approvedBy: 'RK'
+	});
+	await expect(scheduleCampaign(draftId, past, now)).rejects.toThrow(/futur/);
+	expect((await getCampaign(draftId))!.status).toBe('draft');
+});
+
 test('scheduleCampaign throws with only an expired authorization', async () => {
 	await createAuthorization({
 		tenantId,

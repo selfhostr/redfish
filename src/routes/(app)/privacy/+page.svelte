@@ -65,10 +65,9 @@
 					<form
 						method="POST"
 						action="?/erase"
-						use:enhance
-						onsubmit={(e) => {
+						use:enhance={({ cancel }) => {
 							if (!confirm('Effacer définitivement les données de cette personne dans ce client ?'))
-								e.preventDefault();
+								cancel();
 						}}
 					>
 						<input type="hidden" name="email" value={data.email} />

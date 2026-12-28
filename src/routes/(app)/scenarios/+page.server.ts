@@ -57,12 +57,20 @@ export const actions: Actions = {
 				: String(data.get('json') ?? '').trim();
 		if (!text) return fail(400, { error: 'Aucun fichier ni JSON fourni.' });
 
+		// Remplacement d'un scénario existant : seulement si l'opérateur a confirmé
+		// (second envoi avec le même JSON et la case « remplacer » cochée).
+		const overwrite = data.get('overwrite') === 'true';
 		try {
-			const { key } = await importBundle(text);
+			const { key } = await importBundle(text, { overwrite });
 			audit(user, 'scenario.import', { targetType: 'scenario', targetId: key });
 			return { success: true, key };
 		} catch (e) {
-			if (e instanceof BundleImportError) return fail(400, { error: e.message });
+			if (e instanceof BundleImportError) {
+				if (e.code === 'key_exists')
+					// 409 + le JSON, pour que la page propose de confirmer le remplacement.
+					return fail(409, { error: e.message, confirmOverwrite: true, json: text });
+				return fail(400, { error: e.message });
+			}
 			return fail(400, { error: e instanceof Error ? e.message : 'Import impossible.' });
 		}
 	},

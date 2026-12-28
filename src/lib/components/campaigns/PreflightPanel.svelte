@@ -12,7 +12,9 @@
 		tracking: 'Tracking'
 	};
 	const sections = Object.keys(titles) as PreflightSection[];
-	const variant = { error: 'signal', warning: 'advisory', info: 'neutral' } as const;
+	// Une erreur bloquante est rouge (warning), un avertissement ambre (advisory),
+	// un point conforme neutre. Le vert (signal) ne doit jamais marquer une erreur.
+	const variant = { error: 'warning', warning: 'advisory', info: 'neutral' } as const;
 	const label = { error: 'Erreur', warning: 'Avertissement', info: 'OK' } as const;
 </script>
 
@@ -24,7 +26,7 @@
 				{report.warnings > 0 ? `${report.warnings} avertissement(s)` : 'Prête'}
 			</Plate>
 		{:else}
-			<Plate variant="signal">{report.errors} erreur(s) bloquante(s)</Plate>
+			<Plate variant="warning">{report.errors} erreur(s) bloquante(s)</Plate>
 		{/if}
 	{/snippet}
 	<div class="flex flex-col gap-4" data-testid="preflight">

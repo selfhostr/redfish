@@ -62,7 +62,10 @@ const BOT_PATTERNS: RegExp[] = [
  */
 export function qualifyScanner(ua: string | null, msSinceSent: number | null): ScannerVerdict {
 	const value = (ua ?? '').trim();
-	const tooFast = msSinceSent !== null && msSinceSent >= 0 && msSinceSent < IMPLAUSIBLY_FAST_MS;
+	// `msSinceSent === null` : on ne sait pas quand (ou si) le message a été envoyé.
+	// Un accès à un lien de suivi sans envoi connu n'est pas un signal humain fiable,
+	// on le classe automatisé. Un envoi réel pose `sentAt`, donc le délai est connu.
+	const tooFast = msSinceSent === null || (msSinceSent >= 0 && msSinceSent < IMPLAUSIBLY_FAST_MS);
 
 	if (value === '') {
 		return { uaCategory: 'unknown', isAutomated: tooFast };

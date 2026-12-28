@@ -21,6 +21,21 @@ Format based on Keep a Changelog. Versions follow `0.MINOR.PATCH` until 1.0.
 
 ### Fixed
 
+- The same email could be sent twice after the worker was stopped or restarted mid-send, or when a second worker ran: a recipient is now reserved before sending and never sent twice.
+- A malformed address in an imported list (for example `a,b@c.ch`) could reach the wrong person; such addresses are now refused on import.
+- Editing a person after a campaign no longer reassigns their results to someone else: identifying fields are locked once the person is in a campaign.
+- Security scanners counted as human clicks or opens: a tracking hit with no known send time, and page events right after an automated click, are now counted as automated. The dashboard and the clients page use the human figures, like the report.
+- A manual report is recorded only for people who were actually sent the message.
+- Working hours are respected even after a worker stop or a retry: a send that would fall outside the window (for example at night, once overdue jobs all become due at once) is moved to the next working slot instead of going out.
+- Scheduling a campaign for a date already in the past is refused.
+- Retention no longer empties the list of a draft or scheduled campaign before it is launched, nor anonymises its people.
+- Importing a scenario under an existing key no longer overwrites it silently: the operator must confirm the replacement, and a scenario used by a campaign that is sending cannot be replaced.
+- Importing a large list (several thousand rows) no longer fails with "too many SQL variables": rows are inserted in batches.
+- Accented characters, curly quotes and the euro sign are kept in the attached PDF instead of being replaced with question marks.
+- Cancelling a confirmation dialog no longer carries out the deletion or anonymisation anyway.
+- Saving the client settings or a paused campaign a second time no longer wipes the contact, notes or sending pace.
+- A blocking pre-launch error is shown in red, not green.
+- The error pages and the second login step are styled; recipient pages (/t) stay neutral and unbranded.
 - The quick setup of the README did not start.
 - Opening a message in Outlook or Gmail was counted as a security scanner.
 - The dashboard style no longer applies to the pages recipients see (unreadable white titles, lists without bullets), and the redfish icon is gone from them.
