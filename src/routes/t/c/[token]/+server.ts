@@ -8,7 +8,7 @@ import type { RequestHandler } from './$types';
  * page d'atterrissage `/t/p/[token]`. Jeton inconnu → 404 (rien enregistré).
  */
 export const GET: RequestHandler = async ({ params, request, getClientAddress }) => {
-	if (isTrackingLimited(getClientAddress)) {
+	if (isTrackingLimited(getClientAddress, params.token)) {
 		throw error(429, 'Trop de requêtes');
 	}
 	const ok = await recordEvent(params.token, 'clicked', { ua: request.headers.get('user-agent') });

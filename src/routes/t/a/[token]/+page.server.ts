@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { campaignRecipients, campaigns, scenarios, targets } from '$lib/server/db/schema';
 import { isValidLandingRedirectUrl } from '$lib/server/scenarios/bundle';
+import { hardenHtml } from '$lib/server/scenarios/harden';
 import { renderAwareness } from '$lib/server/scenarios/render';
 import type { RenderCtx } from '$lib/server/scenarios/render';
 import { recordEvent } from '$lib/server/tracking/events';
@@ -20,7 +21,7 @@ export const csr = false;
  * `renderAwareness` avec le message de la campagne.
  */
 export const load: PageServerLoad = async ({ params, request, getClientAddress }) => {
-	if (isTrackingLimited(getClientAddress)) throw error(429, 'Trop de requêtes');
+	if (isTrackingLimited(getClientAddress, params.token)) throw error(429, 'Trop de requêtes');
 	const { token } = params;
 
 	const recipient = db
@@ -72,5 +73,5 @@ export const load: PageServerLoad = async ({ params, request, getClientAddress }
 		}
 	};
 
-	return { html: await renderAwareness(scenario, ctx) };
+	return { html: hardenHtml(await renderAwareness(scenario, ctx)) };
 };

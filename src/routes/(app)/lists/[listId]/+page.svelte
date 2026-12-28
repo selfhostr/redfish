@@ -242,7 +242,10 @@
 				<h2 class="rf-title">Import CSV</h2>
 			{/snippet}
 			<div class="flex flex-col gap-3">
-				<p class="rf-meta">Colonnes : email (requis), firstName, lastName, department, locale.</p>
+				<p class="rf-meta">
+					Une colonne email est requise. Prénom, nom, service et langue sont reconnus en français,
+					en anglais et en allemand, ainsi que l’export des utilisateurs de Microsoft Entra.
+				</p>
 				<form
 					method="POST"
 					action="?/import"

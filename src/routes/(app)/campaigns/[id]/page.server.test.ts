@@ -20,6 +20,7 @@ vi.mock('$lib/server/scenarios/listing', async (orig) => {
 import { db } from '$lib/server/db';
 import {
 	auditLog,
+	authorizations,
 	campaignRecipients,
 	campaigns,
 	jobs,
@@ -33,6 +34,8 @@ import {
 } from '$lib/server/db/schema';
 import type { User } from '$lib/server/db/schema';
 import { createUser } from '$lib/server/auth';
+import { listDocuments } from '$lib/server/authorization-documents';
+import { createAuthorization } from '$lib/server/authorization';
 import { createCampaign } from '$lib/server/campaigns';
 import { createTenant } from '$lib/server/tenant';
 import { actions, load } from './+page.server';
@@ -70,6 +73,7 @@ async function makeCampaign(tenantId: string, scenarioId: string) {
 }
 
 beforeEach(async () => {
+	db.delete(authorizations).run();
 	spy.getScenarioById.mockClear();
 	db.delete(jobs).run();
 	db.delete(campaignRecipients).run();
@@ -248,6 +252,19 @@ test('action resume : campagne en pause -> sending, pending remis en file, audit
 	addRecipient(ownId, 'sent', 'r2');
 	// État réel après mise en pause : les jobs en file ont été supprimés.
 	db.delete(jobs).run();
+	// Sans autorisation couvrant la reprise : refusé, rien ne change.
+	expect(await post('resume', ownId)).toMatchObject({ status: 422 });
+	expect(db.select().from(campaigns).where(eq(campaigns.id, ownId)).get()?.status).toBe('paused');
+	expect(db.select().from(jobs).all()).toHaveLength(0);
+	const tenantId = db.select().from(campaigns).where(eq(campaigns.id, ownId)).get()!.tenantId;
+	await createAuthorization({
+		tenantId,
+		campaignId: ownId,
+		reference: 'M-1',
+		approvedBy: 'X',
+		validFrom: new Date(Date.now() - 86_400_000),
+		validUntil: new Date(Date.now() + 86_400_000)
+	});
 	expect(await post('resume', ownId)).toEqual({ success: true });
 	expect(db.select().from(campaigns).where(eq(campaigns.id, ownId)).get()?.status).toBe('sending');
 	// Le destinataire « pending » a (re)un job send-email.
@@ -309,4 +326,45 @@ test('actions report et retryFailed : campagne clôturée -> 409', async () => {
 	expect(
 		await actions.retryFailed(event(new Request('http://localhost', { method: 'POST' })))
 	).toMatchObject({ status: 409 });
+});
+
+test('mandat signé : PDF joint, téléchargeable, cloisonné par client, audité', async () => {
+	const tenantId = db.select().from(campaigns).where(eq(campaigns.id, ownId)).get()!.tenantId;
+	const auth = await createAuthorization({
+		tenantId,
+		campaignId: ownId,
+		reference: 'M-1',
+		approvedBy: 'X',
+		validFrom: new Date(0),
+		validUntil: new Date(Date.now() + 86_400_000)
+	});
+	const attach = (id: string, content: string, authorizationId = auth.id) => {
+		const body = new FormData();
+		body.set('authorizationId', authorizationId);
+		body.set('document', new File([content], '../mandat "signé"'));
+		return actions.attachDocument({
+			request: new Request('http://localhost', { method: 'POST', body }),
+			locals: { user: operator },
+			params: { id }
+		} as unknown as Parameters<typeof actions.attachDocument>[0]);
+	};
+	expect(await attach(ownId, '<html>')).toMatchObject({ status: 400 });
+	expect(await attach(ownId, '%PDF-1.7 x', 'autre')).toMatchObject({ status: 400 });
+	await expect(attach(foreignId, '%PDF-1.7 x')).rejects.toMatchObject({ status: 403 });
+	expect(await attach(ownId, '%PDF-1.7 x')).toEqual({ success: true });
+
+	const [doc] = listDocuments(ownId);
+	expect(doc.filename).toBe('.._mandat _signé_.pdf');
+	const { GET } = await import('./documents/[documentId]/+server');
+	const get = (id: string) =>
+		GET({ locals: { user: operator }, params: { id, documentId: doc.id } } as never);
+	expect(await (await get(ownId)).text()).toBe('%PDF-1.7 x');
+	await expect(get(foreignId)).rejects.toMatchObject({ status: 403 });
+	const row = db.select().from(auditLog).where(eq(auditLog.action, 'campaign.document')).get();
+	expect(JSON.parse(row!.detailsJson!).sha256).toBe(doc.sha256);
+
+	// Supprimé avec la campagne.
+	const { deleteCampaign } = await import('$lib/server/campaigns');
+	await deleteCampaign(operator, ownId);
+	expect(listDocuments(ownId)).toHaveLength(0);
 });

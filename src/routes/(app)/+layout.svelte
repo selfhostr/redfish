@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '../../app.css';
 	import { page, navigating } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { onMount, tick } from 'svelte';

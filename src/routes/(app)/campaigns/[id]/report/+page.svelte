@@ -16,9 +16,11 @@
 			<Button href="report/pdf?print=1{r.anonymized ? '' : '&detail=1'}" target="_blank">
 				Version PDF (imprimer en PDF)
 			</Button>
-			{#if r.anonymized}<Button variant="ghost" href="?detail=1">
-					Avec détail nominatif
-				</Button>{:else}<Button variant="ghost" href="?">Anonymiser</Button>{/if}
+			{#if !r.anonymized}
+				<Button variant="ghost" href="?">Anonymiser</Button>
+			{:else if data.nominativeAllowed}
+				<Button variant="ghost" href="?detail=1">Avec détail nominatif</Button>
+			{/if}
 		</nav>
 		<h1 class="rf-page-title">Rapport de campagne : {r.campaignName}</h1>
 		<p class="rf-meta mt-1">

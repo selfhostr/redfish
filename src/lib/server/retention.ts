@@ -7,7 +7,8 @@ const DAY_MS = 86_400_000;
 
 /**
  * Rétention : anonymise les cibles (seul endroit où vit de la PII) dont TOUTES
- * les campagnes sont terminées et plus anciennes que `tenant.retentionDays`.
+ * les campagnes sont plus anciennes que `tenant.retentionDays` : depuis la clôture,
+ * ou depuis le dernier envoi si la campagne a été oubliée en pause.
  * Les `events` ne portent aucune PII (invariant zero-capture) et
  * `campaignRecipients` n'est pas modifié : l'entonnoir des campagnes est donc
  * préservé par construction. Les cibles jamais utilisées en campagne sont
@@ -33,7 +34,11 @@ export async function anonymizeExpired(
 						select 1 from ${campaignRecipients}
 						join ${campaigns} on ${campaigns.id} = ${campaignRecipients.campaignId}
 						where ${campaignRecipients.targetId} = ${targets.id}
-						and (${campaigns.status} != 'completed' or coalesce(${campaigns.completedAt}, ${campaigns.createdAt}) > ${Math.floor(cutoff.getTime() / 1000)})
+						and case ${campaigns.status}
+							when 'completed' then coalesce(${campaigns.completedAt}, ${campaigns.createdAt})
+							when 'sending' then ${Math.floor(now.getTime() / 1000)}
+							else max(${campaigns.createdAt}, coalesce(${campaignRecipients.sentAt}, 0), coalesce(${campaignRecipients.plannedAt}, 0))
+						end > ${Math.floor(cutoff.getTime() / 1000)}
 					)`
 				)
 			)

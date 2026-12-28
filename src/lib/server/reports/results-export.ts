@@ -4,6 +4,7 @@ import { campaignRecipients, events, targets } from '$lib/server/db/schema';
 import { tenantTimezone } from '$lib/server/tenant';
 import { getCampaign } from '$lib/server/campaigns';
 import { isoWithOffset } from '$lib/timezone';
+import { REACH } from '$lib/server/tracking/stats';
 import { toCsv } from './csv';
 
 const HEADER = [
@@ -80,8 +81,9 @@ export async function buildResultsCsv(campaignId: string): Promise<string> {
 			r.first,
 			r.anonymizedAt ? 'oui' : 'non',
 			yn(sent),
-			yn(opened),
-			yn(clicked),
+			// Même entonnoir que le rapport : une action plus profonde implique les précédentes.
+			REACH.opened.some((t) => m?.has(t)) ? 'oui' : 'non',
+			REACH.clicked.some((t) => m?.has(t)) ? 'oui' : 'non',
 			yn(submitted),
 			yn(reported),
 			iso(sent),

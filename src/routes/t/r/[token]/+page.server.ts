@@ -26,7 +26,7 @@ const MESSAGES = {
  * 404 (rien enregistré). Les accès automates sont qualifiés comme sur `/t/c`.
  */
 export const load: PageServerLoad = async ({ params, request, getClientAddress }) => {
-	if (isTrackingLimited(getClientAddress)) throw error(429, 'Trop de requêtes');
+	if (isTrackingLimited(getClientAddress, params.token)) throw error(429, 'Trop de requêtes');
 	const { token } = params;
 	const ok = await recordEvent(token, 'reported', { ua: request.headers.get('user-agent') });
 	if (!ok) throw error(404, 'Lien inconnu');

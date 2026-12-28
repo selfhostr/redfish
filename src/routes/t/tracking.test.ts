@@ -410,6 +410,32 @@ test('GET /t/r flags scanners as automated and does not mask a later human repor
 	expect(rows.filter((r) => !r.isAutomated)).toHaveLength(1);
 });
 
+test('a gateway following every link at once counts as automated, not as a click and a report', async () => {
+	ageSend();
+	const { campaignFunnel } = await import('$lib/server/tracking/stats');
+	const campaignId = db.select().from(campaigns).get()!.id;
+	const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36';
+	await thrown(() => clickGet(makeEvent(TOKEN, { ua }) as never));
+	await reportLoad(makeEvent(TOKEN, { ua }) as never);
+	const f = await campaignFunnel(campaignId);
+	expect(f.human).toMatchObject({ clicked: 0, reported: 0 });
+	expect(f).toMatchObject({ clicked: 1, reported: 1 });
+});
+
+test('opening the message in Outlook is a human open', async () => {
+	ageSend();
+	const ua =
+		'Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 10.0; Win64; x64; Microsoft Outlook 16.0.17328; Microsoft Office)';
+	await openGet(makeEvent(TOKEN, { ua }) as never);
+	expect(eventsOfType('opened')[0]).toMatchObject({ isAutomated: false, uaCategory: 'desktop' });
+});
+
+test('once the campaign is closed, the fake page is replaced by the debrief', async () => {
+	db.update(campaigns).set({ status: 'completed' }).run();
+	const result = await thrown(() => landingLoad(makeEvent(TOKEN) as never));
+	expect((result as { location: string }).location).toBe(`/t/a/${TOKEN}`);
+});
+
 test('GET /t/r with an unknown token is 404 and records nothing', async () => {
 	const result = await thrown(() => reportLoad(makeEvent('nope') as never));
 	expect(isHttpError(result)).toBe(true);
@@ -431,6 +457,11 @@ test('funnel counts reported without a click and after a click', async () => {
 	let f = await campaignFunnel(campaignId);
 	expect(f.human.reported).toBe(1);
 	expect(f.human.clicked).toBe(0);
+	// Le clic vient plus tard : dans la même seconde, ce serait un balayage de liens.
+	db.update(events)
+		.set({ createdAt: new Date(Date.now() - 60_000) })
+		.where(eq(events.type, 'reported'))
+		.run();
 	await thrown(() => clickGet(makeEvent(TOKEN, { ua: 'Chrome' }) as never));
 	f = await campaignFunnel(campaignId);
 	expect(f.human.reported).toBe(1);

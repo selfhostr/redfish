@@ -29,7 +29,7 @@ export type Funnel = HumanFunnel & {
  * (ouvrir le fichier joint n'implique pas d'avoir cliqué le lien de l'e-mail, et
  * inversement) : elle n'entre donc que dans `opened`, pas dans `clicked`.
  */
-const REACH: Record<keyof HumanFunnel, readonly string[]> = {
+export const REACH: Record<keyof HumanFunnel, readonly string[]> = {
 	opened: [
 		'opened',
 		'attachment_opened',

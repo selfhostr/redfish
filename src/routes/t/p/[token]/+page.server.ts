@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { campaignRecipients, campaigns, scenarios, targets } from '$lib/server/db/schema';
 import { isValidLandingRedirectUrl } from '$lib/server/scenarios/bundle';
+import { hardenHtml } from '$lib/server/scenarios/harden';
 import { renderLanding } from '$lib/server/scenarios/render';
 import type { RenderCtx } from '$lib/server/scenarios/render';
 import { isTrackingLimited } from '$lib/server/tracking/guard';
@@ -20,7 +21,7 @@ export const csr = false;
  * inconnu (ou données liées absentes) → 404.
  */
 export const load: PageServerLoad = async ({ params, getClientAddress }) => {
-	if (isTrackingLimited(getClientAddress)) throw error(429, 'Trop de requêtes');
+	if (isTrackingLimited(getClientAddress, params.token)) throw error(429, 'Trop de requêtes');
 	const { token } = params;
 	const recipient = db
 		.select()
@@ -47,6 +48,10 @@ export const load: PageServerLoad = async ({ params, getClientAddress }) => {
 		throw redirect(302, scenario.landingRedirectUrl, { external: true });
 	}
 
+	// Campagne clôturée : la fausse page n'a plus de raison d'être en ligne, on montre
+	// directement le débrief.
+	if (campaign.status === 'completed') throw redirect(302, `/t/a/${token}`);
+
 	const target = db.select().from(targets).where(eq(targets.id, recipient.targetId)).get();
 	if (!target) throw error(404, 'Page inconnue');
 
@@ -65,5 +70,10 @@ export const load: PageServerLoad = async ({ params, getClientAddress }) => {
 		}
 	};
 
-	return { html: await renderLanding(scenario, ctx) };
+	return {
+		html: hardenHtml(await renderLanding(scenario, ctx), {
+			submitUrl: ctx.urls.submit,
+			beaconUrl: ctx.urls.beacon
+		})
+	};
 };

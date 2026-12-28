@@ -181,6 +181,68 @@ export async function addTarget(
 		.get();
 }
 
+/**
+ * En-têtes acceptés à l'import, comparés sans casse, accent ni ponctuation. Couvre
+ * les exports Excel en français et en allemand et l'export des utilisateurs de
+ * Microsoft Entra. Dans une même colonne cible, le premier alias présent gagne :
+ * `mail` passe donc avant `userPrincipalName`, qui n'est pas toujours une adresse
+ * de réception.
+ */
+const CSV_ALIASES = {
+	email: [
+		'email',
+		'mail',
+		'emailaddress',
+		'adresseemail',
+		'adressemail',
+		'courriel',
+		'emailadresse',
+		'userprincipalname',
+		'nomdutilisateurprincipal',
+		'nomprincipaldelutilisateur'
+	],
+	firstName: ['firstname', 'givenname', 'prenom', 'vorname'],
+	lastName: ['lastname', 'surname', 'nom', 'nomdefamille', 'nachname', 'name'],
+	department: ['department', 'service', 'departement', 'abteilung'],
+	locale: ['locale', 'langue', 'language', 'sprache']
+} as const;
+
+const normalizeHeader = (h: string) =>
+	h
+		.normalize('NFD')
+		.replace(/[^a-zA-Z0-9]/g, '')
+		.toLowerCase();
+
+/** Associe chaque colonne du fichier à un champ connu ; les autres gardent leur nom. */
+export function mapCsvHeader(header: string[]): string[] {
+	const normalized = header.map(normalizeHeader);
+	const out = header.map((h, i) => `_${i}:${h.trim()}`);
+	for (const [field, aliases] of Object.entries(CSV_ALIASES)) {
+		const alias = aliases.find((a) => normalized.includes(a));
+		if (alias) out[normalized.indexOf(alias)] = field;
+	}
+	return out;
+}
+
+/** Séparateur du fichier, lu sur la ligne d'en-tête (Excel en français écrit des « ; »). */
+function detectDelimiter(csv: string): string {
+	const header = csv
+		.replace(/^\uFEFF/, '')
+		.trimStart()
+		.split(/\r?\n/, 1)[0];
+	const count = (d: string) => header.split(d).length;
+	return [',', ';', '\t'].reduce((best, d) => (count(d) > count(best) ? d : best));
+}
+
+/** Décode un fichier CSV : UTF-8, sinon Windows-1252 (« CSV » simple d'Excel). */
+export function decodeCsv(bytes: ArrayBuffer): string {
+	try {
+		return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+	} catch {
+		return new TextDecoder('windows-1252').decode(bytes);
+	}
+}
+
 export async function importCsv(
 	listId: string,
 	tenantId: string,
@@ -190,7 +252,8 @@ export async function importCsv(
 	let rows: Record<string, string>[];
 	try {
 		rows = parse(csv, {
-			columns: (header: string[]) => header.map((h) => h.trim()),
+			columns: mapCsvHeader,
+			delimiter: detectDelimiter(csv),
 			skip_empty_lines: true,
 			relax_column_count: true,
 			relax_quotes: true,
@@ -201,7 +264,13 @@ export async function importCsv(
 		return { imported: 0, skipped: 0, errors: [`CSV illisible : ${(e as Error).message}`] };
 	}
 	if (rows.length === 0 || !('email' in rows[0])) {
-		return { imported: 0, skipped: 0, errors: ['Colonne "email" absente du CSV'] };
+		return {
+			imported: 0,
+			skipped: 0,
+			errors: [
+				'Colonne « email » absente du CSV (« e-mail », « mail » ou « courriel » conviennent aussi).'
+			]
+		};
 	}
 
 	const seen = existingEmails(listId);

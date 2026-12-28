@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte, isNull, ne, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { campaignRecipients, campaigns, events, targets } from '$lib/server/db/schema';
 import { qualifyScanner } from './scanner';
@@ -12,6 +12,13 @@ export type RecordableEventType =
 	| 'form_submitted'
 	| 'awareness_viewed'
 	| 'reported';
+
+/**
+ * Un clic ET un signalement du même destinataire à moins de 3 s d'écart : personne ne
+ * lit la page puis revient au message aussi vite. C'est une passerelle qui suit tous
+ * les liens de l'e-mail, souvent avec le user-agent d'un navigateur ordinaire.
+ */
+export const LINK_SWEEP_MS = 3_000;
 
 /** Options d'enregistrement : user-agent (en-tête) et horloge injectable (tests). */
 export type RecordEventOptions = { ua?: string | null; now?: Date };
@@ -85,7 +92,28 @@ export async function recordEvent(
 		.values({ campaignRecipientId: recipient.id, type, uaCategory, isAutomated, createdAt: now })
 		.run();
 
+	if (!isAutomated && (type === 'clicked' || type === 'reported'))
+		flagLinkSweep(recipient.id, type === 'clicked' ? 'reported' : 'clicked', now);
+
 	return true;
+}
+
+/** Requalifie en « automatisé » les événements d'un balayage de liens (cf. LINK_SWEEP_MS). */
+function flagLinkSweep(recipientId: string, other: 'clicked' | 'reported', now: Date): void {
+	const since = new Date(now.getTime() - LINK_SWEEP_MS);
+	const recent = and(
+		eq(events.campaignRecipientId, recipientId),
+		eq(events.isAutomated, false),
+		ne(events.type, 'sent'),
+		or(isNull(events.uaCategory), ne(events.uaCategory, 'operator')),
+		gte(events.createdAt, since)
+	);
+	const hit = db
+		.select({ id: events.id })
+		.from(events)
+		.where(and(recent, eq(events.type, other)))
+		.get();
+	if (hit) db.update(events).set({ isAutomated: true }).where(recent).run();
 }
 
 /**

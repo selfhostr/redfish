@@ -161,6 +161,7 @@ test('erasePerson anonymizes used targets, deletes unused ones, only in its tena
 	const used = mkTarget(tA, listA, 'p@x.test');
 	await participate(tA, listA, used.id, 't5');
 	const list2 = db.insert(targetLists).values({ tenantId: tA, name: 'L2' }).returning().get().id;
+	db.update(campaignRecipients).set({ sendError: '550 <p@x.test> unknown' }).run();
 	const unused = mkTarget(tA, list2, 'p@x.test');
 	const foreign = mkTarget(tB, listB, 'p@x.test');
 
@@ -170,6 +171,10 @@ test('erasePerson anonymizes used targets, deletes unused ones, only in its tena
 		db.select().from(targets).where(eq(targets.id, used.id)).get()!.anonymizedAt
 	).not.toBeNull();
 	expect(db.select().from(targets).where(eq(targets.id, foreign.id)).get()!.email).toBe('p@x.test');
+	// Ni l'adresse dans le motif d'échec, ni le jeton de l'e-mail reçu ne subsistent.
+	const rec = db.select().from(campaignRecipients).get()!;
+	expect(rec.sendError).toBeNull();
+	expect(rec.token).toMatch(/^erased-/);
 });
 
 test('personRef is a salted hash and the audit log never holds the email', () => {

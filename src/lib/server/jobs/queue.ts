@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
+import { describeSendError } from './describe-error';
 import { jobs, type Job } from '$lib/server/db/schema';
 
 /** Transaction Drizzle passée aux callbacks de `db.transaction`. */
@@ -165,7 +166,10 @@ export async function runDueJobs(now = new Date()): Promise<{ ran: number; faile
 			ran++;
 		} catch (err) {
 			const attempts = job.attempts + 1;
-			console.error(`job ${job.id} (${job.type}) failed (attempt ${attempts}):`, err);
+			// Jamais l'erreur brute : elle contient souvent l'adresse du destinataire.
+			console.error(
+				`job ${job.id} (${job.type}) failed (attempt ${attempts}): ${describeSendError(err)}`
+			);
 			db.update(jobs)
 				.set(
 					attempts < MAX_ATTEMPTS

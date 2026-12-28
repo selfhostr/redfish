@@ -7,13 +7,15 @@ vi.mock('$lib/server/auth', () => ({
 	validateSession: vi.fn(async () => null)
 }));
 
+import { BEACON_TAG } from '$lib/server/scenarios/harden';
 import { handle } from './hooks.server';
 
-const PAGE = '<html><head></head><body><script>beacon()</script></body></html>';
+const PAGE = `<html><head></head><body>${BEACON_TAG}beacon()</script><script>evil()</script></body></html>`;
 
-async function run(url: string, html = PAGE) {
+async function run(url: string, html = PAGE, method = 'GET') {
 	const event = {
 		url: new URL(url),
+		request: new Request(url, { method }),
 		cookies: { get: () => undefined, delete: () => {} },
 		locals: {}
 	};
@@ -69,6 +71,13 @@ describe('CSP', () => {
 		const nonce = /'nonce-([^']+)'/.exec(script)![1];
 		const body = await res.text();
 		expect(body).toContain(`<script nonce="${nonce}">beacon()</script>`);
+		// Un script de gabarit ne reçoit jamais le nonce : la CSP le bloque.
+		expect(body).toContain('<script>evil()</script>');
+	});
+	test('HEAD sur un lien suivi : aucune route exécutée', async () => {
+		const { res, resolve } = await run('https://go.example.net/t/r/abc', PAGE, 'HEAD');
+		expect(res.status).toBe(200);
+		expect(resolve).not.toHaveBeenCalled();
 	});
 	test('nonce différent à chaque réponse', async () => {
 		const a = (await run('https://go.example.net/t/p/a')).res.headers.get(

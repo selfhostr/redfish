@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { campaignRecipients, campaigns, events, targetLists, targets } from '$lib/server/db/schema';
@@ -34,8 +34,18 @@ function hasParticipation(tx: Tx, targetId: string): boolean {
 		.get();
 }
 
-/** Anonymise une cible comme la rétention : PII effacée, destinataires et événements conservés. */
+/** Anonymise une cible comme la rétention : PII, motif d'échec et jeton effacés, événements conservés. */
 export function anonymizeTargetRow(tx: Tx, id: string, now = new Date()): void {
+	// Le jeton figure dans l'e-mail reçu : le garder permettrait de retrouver la personne.
+	for (const r of tx
+		.select({ id: campaignRecipients.id })
+		.from(campaignRecipients)
+		.where(eq(campaignRecipients.targetId, id))
+		.all())
+		tx.update(campaignRecipients)
+			.set({ token: `erased-${randomBytes(24).toString('base64url')}`, sendError: null })
+			.where(eq(campaignRecipients.id, r.id))
+			.run();
 	tx.update(targets)
 		.set({
 			firstName: '',
@@ -144,6 +154,8 @@ export async function exportPerson(tenantId: string, email: string) {
 					campaignStatus: campaigns.status,
 					recipientId: campaignRecipients.id,
 					sendStatus: campaignRecipients.sendStatus,
+					plannedAt: campaignRecipients.plannedAt,
+					sendError: campaignRecipients.sendError,
 					sentAt: campaignRecipients.sentAt
 				})
 				.from(campaignRecipients)
@@ -177,6 +189,8 @@ export async function exportPerson(tenantId: string, email: string) {
 					campaignName: r.campaignName,
 					campaignStatus: r.campaignStatus,
 					sendStatus: r.sendStatus,
+					plannedAt: r.plannedAt?.toISOString() ?? null,
+					sendError: r.sendError,
 					sentAt: r.sentAt?.toISOString() ?? null,
 					events: evs
 						.filter((e) => e.campaignRecipientId === r.recipientId)

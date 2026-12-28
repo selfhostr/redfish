@@ -76,6 +76,7 @@ export type CampaignInput = {
 	targetListId: string;
 	trackingDomain: string;
 	awarenessMessage?: string | null;
+	nominativeResults?: boolean;
 	scheduledAt?: Date | null;
 	pace?: SendingPace;
 };
@@ -107,6 +108,7 @@ export async function createCampaign(input: CampaignInput): Promise<Campaign> {
 			targetListId: input.targetListId,
 			trackingDomain: input.trackingDomain,
 			awarenessMessage: input.awarenessMessage ?? null,
+			nominativeResults: input.nominativeResults ?? false,
 			scheduledAt: input.scheduledAt ?? null,
 			...(input.pace ?? DEFAULT_PACE),
 			status: 'draft'

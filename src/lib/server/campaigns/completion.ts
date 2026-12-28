@@ -55,7 +55,7 @@ export function completeDueCampaigns(now = new Date()): string[] {
 }
 
 /**
- * Clôture (« sending » uniquement). Renvoie false si le statut ne le permet pas.
+ * Clôture (« sending » ou « paused »). Renvoie false si le statut ne le permet pas.
  * Les envois encore planifiés sont annulés : jobs en file supprimés,
  * destinataires en attente marqués « skipped » (un envoi déjà en cours se
  * termine ; le handler ignore de toute façon une campagne qui n'est plus
@@ -67,7 +67,7 @@ export function completeCampaign(campaignId: string, now = new Date()): boolean 
 			const res = tx
 				.update(campaigns)
 				.set({ status: 'completed', completedAt: now })
-				.where(and(eq(campaigns.id, campaignId), eq(campaigns.status, 'sending')))
+				.where(and(eq(campaigns.id, campaignId), inArray(campaigns.status, ['sending', 'paused'])))
 				.run();
 			if (res.changes === 0) return false;
 			const pending = tx

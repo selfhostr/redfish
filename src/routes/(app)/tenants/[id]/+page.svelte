@@ -112,6 +112,16 @@
 							</datalist>
 						{/snippet}
 					</Field>
+					<Field
+						label="Conservation des données (jours)"
+						name="retentionDays"
+						type="number"
+						min={30}
+						max={1095}
+						required
+						value={String(form?.retentionDays ?? data.contact.retentionDays)}
+						help="Après la fin d'une campagne, les noms et adresses sont effacés automatiquement au bout de ce délai."
+					/>
 					<Field label="Notes" name="notes">
 						{#snippet input()}
 							<textarea id="field-notes" name="notes" rows="3" maxlength="2000" class="rf-input"

@@ -7,7 +7,14 @@ vi.mock('$lib/server/db', async () => {
 
 import { db } from '$lib/server/db';
 import { targetLists, targets, tenants } from '$lib/server/db/schema';
-import { addTarget, countTargetsByList, createList, importCsv, listTargets } from './targets';
+import {
+	addTarget,
+	countTargetsByList,
+	createList,
+	decodeCsv,
+	importCsv,
+	listTargets
+} from './targets';
 import { createTenant } from './tenant';
 
 let tenantId: string;
@@ -80,4 +87,39 @@ test('countTargetsByList returns the target count of every list of the tenant', 
 	const counts = await countTargetsByList(tenantId);
 	expect(counts.get(listId)).toBe(2);
 	expect(counts.get(emptyId) ?? 0).toBe(0);
+});
+
+test('importCsv accepts a French Excel export (semicolons, accents)', async () => {
+	const r = await importCsv(
+		listId,
+		tenantId,
+		'E-mail;Prénom;Nom;Service\nchloe@example.com;Chloé;Blanc;Atelier\n'
+	);
+	expect(r).toEqual({ imported: 1, skipped: 0, errors: [] });
+	expect((await listTargets(listId, tenantId))[0]).toMatchObject({
+		email: 'chloe@example.com',
+		firstName: 'Chloé',
+		lastName: 'Blanc',
+		department: 'Atelier'
+	});
+});
+
+test('importCsv reads a Microsoft Entra export and prefers mail over userPrincipalName', async () => {
+	const r = await importCsv(
+		listId,
+		tenantId,
+		'userPrincipalName,displayName,surname,mail,givenName,department\nab@example.onmicrosoft.com,Anna B,Blanc,anna@example.com,Anna,IT\n'
+	);
+	expect(r.imported).toBe(1);
+	expect((await listTargets(listId, tenantId))[0]).toMatchObject({
+		email: 'anna@example.com',
+		firstName: 'Anna',
+		lastName: 'Blanc'
+	});
+});
+
+test('decodeCsv falls back to Windows-1252', () => {
+	const bytes = Uint8Array.from([0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72]);
+	expect(decodeCsv(bytes.buffer)).toBe('Müller');
+	expect(decodeCsv(new TextEncoder().encode('Müller').buffer as ArrayBuffer)).toBe('Müller');
 });

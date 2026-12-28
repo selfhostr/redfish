@@ -1,4 +1,5 @@
 import type { Scenario } from '$lib/server/db/schema';
+import { hardenHtml } from './harden';
 import { escapeHtml, loadScenarioContent, substitute } from './render';
 import type { RenderCtx, ScenarioContent } from './render';
 
@@ -19,6 +20,13 @@ export type RenderedAttachment = {
 
 const DEFAULT_HTML_FILENAME = 'document.html';
 const DEFAULT_PDF_FILENAME = 'document.pdf';
+
+/** Nom du fichier joint, avec l'extension du type réellement envoyé (jamais `.hta`, `.js`…). */
+function withExtension(name: string | null, ext: RegExp, fallback: string): string {
+	const n = name?.trim();
+	if (!n) return fallback;
+	return ext.test(n) ? n : n + fallback.slice(fallback.lastIndexOf('.'));
+}
 
 /** Contenu minimal d'un scénario nécessaire au rendu de la PJ. */
 type AttachmentContent = Pick<
@@ -49,8 +57,9 @@ export async function renderAttachmentContent(
 			attachmentOpen: ctx.urls.attachmentOpen
 		});
 		return {
-			filename: content.attachmentFilename?.trim() || DEFAULT_HTML_FILENAME,
-			content: html,
+			filename: withExtension(content.attachmentFilename, /\.html?$/i, DEFAULT_HTML_FILENAME),
+			// Le fichier s'ouvre hors de notre CSP : aucun script ne doit y figurer.
+			content: hardenHtml(html),
 			contentType: 'text/html; charset=utf-8'
 		};
 	}
@@ -62,7 +71,7 @@ export async function renderAttachmentContent(
 		email: ctx.email
 	});
 	return {
-		filename: content.attachmentFilename?.trim() || DEFAULT_PDF_FILENAME,
+		filename: withExtension(content.attachmentFilename, /\.pdf$/i, DEFAULT_PDF_FILENAME),
 		content: await renderPdf(text, ctx.urls.click),
 		contentType: 'application/pdf'
 	};

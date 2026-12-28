@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '../../app.css';
 	import { enhance } from '$app/forms';
 	import Logo from '$lib/components/shell/Logo.svelte';
 	import { Button, Field, ErrorNotice } from '$lib/components/ui';

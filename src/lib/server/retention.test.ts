@@ -131,6 +131,12 @@ test('target within retention, or with a running campaign, is untouched; idempot
 	).not.toBeNull();
 });
 
+test('a campaign forgotten in pause does not keep personal data forever', async () => {
+	const c = await setup('paused', 400);
+	db.update(campaigns).set({ status: 'paused' }).where(eq(campaigns.id, c.campaignId)).run();
+	expect((await anonymizeExpired()).anonymized).toBe(1);
+});
+
 test('a target shared with a recent campaign is kept', async () => {
 	const old = await setup('shared', 400);
 	const c2 = await createCampaign({

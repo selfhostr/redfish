@@ -261,6 +261,21 @@
 				<SendingPaceFields timezone={data.timezone} />
 			</Panel>
 
+			<Panel>
+				<div class="flex flex-col gap-3">
+					<h2 class="rf-title">Résultats</h2>
+					<label class="flex items-start gap-2 text-ink">
+						<input type="checkbox" name="nominativeResults" class="mt-1" />
+						Permettre les résultats par personne
+					</label>
+					<p class="rf-meta">
+						Par défaut, le rapport ne donne que des chiffres globaux. Cochez seulement si le mandat
+						signé le prévoit et si le personnel en est informé. Ce choix est définitif et chaque
+						consultation est journalisée.
+					</p>
+				</div>
+			</Panel>
+
 			<details class="advanced" bind:open={advancedOpen}>
 				<summary>Options avancées</summary>
 				<div class="flex flex-col gap-4 pt-4">

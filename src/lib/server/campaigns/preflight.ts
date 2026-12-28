@@ -8,12 +8,23 @@ import {
 	targets
 } from '$lib/server/db/schema';
 import type { Authorization, Campaign, Scenario, Target } from '$lib/server/db/schema';
+import { listDocuments } from '$lib/server/authorization-documents';
 import { hostConfigFromEnv } from '$lib/server/hosts';
 import type { HostConfig } from '$lib/server/hosts';
 import { renderAwareness, renderEmail, renderLanding } from '$lib/server/scenarios/render';
 import type { RenderCtx } from '$lib/server/scenarios/render';
 import type { SendingProfileView } from '$lib/server/sending-profiles';
 import { isValidEmail } from '$lib/server/targets';
+
+/** Messageries privées courantes en Suisse et en France. */
+const PERSONAL_MAILBOXES = new Set(
+	(
+		'gmail.com googlemail.com outlook.com outlook.fr hotmail.com hotmail.fr hotmail.ch live.com ' +
+		'live.fr msn.com yahoo.com yahoo.fr icloud.com me.com gmx.ch gmx.net gmx.de gmx.com ' +
+		'bluewin.ch bluemail.ch sunrise.ch hispeed.ch netplus.ch orange.fr wanadoo.fr free.fr ' +
+		'laposte.net sfr.fr proton.me protonmail.com protonmail.ch'
+	).split(' ')
+);
 
 export type PreflightSeverity = 'error' | 'warning' | 'info';
 export type PreflightSection = 'targets' | 'profile' | 'scenario' | 'schedule' | 'tracking';
@@ -44,6 +55,8 @@ export type PreflightInput = {
 	scenario: Scenario | null;
 	authorizations: Pick<Authorization, 'validFrom' | 'validUntil'>[];
 	now: Date;
+	/** Mandats signés joints ; absent = non vérifié. */
+	documentCount?: number;
 	/** Valeur de ORIGIN (SvelteKit adapter-node), si définie. */
 	origin?: string;
 	/** Valeur de HOST_HEADER (adapter-node) : alternative à ORIGIN derrière un proxy. */
@@ -119,6 +132,31 @@ export async function evaluatePreflight(input: PreflightInput): Promise<Prefligh
 		add('targets', 'warning', `${anonymized} cible(s) anonymisée(s) seront exclues.`);
 	if (invalid > 0) add('targets', 'warning', `${invalid} adresse(s) invalide(s) seront exclues.`);
 
+	// Domaines visés : une adresse privée dans la liste n'est pas couverte par le mandat.
+	const domains = new Map<string, number>();
+	for (const t of input.targets)
+		if (!t.anonymizedAt && isValidEmail(t.email)) {
+			const d = t.email.slice(t.email.lastIndexOf('@') + 1).toLowerCase();
+			domains.set(d, (domains.get(d) ?? 0) + 1);
+		}
+	const personal = [...domains.keys()].filter((d) => PERSONAL_MAILBOXES.has(d));
+	if (domains.size > 0)
+		add(
+			'targets',
+			'info',
+			`Domaines visés : ${[...domains]
+				.sort((a, b) => b[1] - a[1])
+				.slice(0, 5)
+				.map(([d, n]) => `${d} (${n})`)
+				.join(', ')}${domains.size > 5 ? `, et ${domains.size - 5} autre(s)` : ''}.`
+		);
+	if (personal.length > 0)
+		add(
+			'targets',
+			'warning',
+			`Adresses de messagerie privée dans la liste (${personal.join(', ')}) : retirez-les, elles ne relèvent pas de l’entreprise.`
+		);
+
 	// Profil d'envoi
 	const p = input.profile;
 	if (!p) add('profile', 'error', 'Profil d’envoi introuvable.');
@@ -185,6 +223,8 @@ export async function evaluatePreflight(input: PreflightInput): Promise<Prefligh
 	if (input.authorizations.length === 0)
 		add('schedule', 'error', 'Aucune autorisation liée à la campagne.');
 	else if (!covers(now)) add('schedule', 'error', 'Autorisation expirée ou pas encore valide.');
+	if (input.authorizations.length > 0 && input.documentCount === 0)
+		add('schedule', 'warning', 'Aucun mandat signé (PDF) n’est joint à l’autorisation.');
 	if (campaign.status === 'scheduled' && campaign.scheduledAt) {
 		if (campaign.scheduledAt.getTime() < now.getTime())
 			add('schedule', 'warning', 'L’heure programmée est passée : l’envoi partira immédiatement.');
@@ -260,6 +300,7 @@ export async function runPreflight(
 			.from(authorizations)
 			.where(eq(authorizations.campaignId, campaignId))
 			.all(),
+		documentCount: listDocuments(campaignId).length,
 		now,
 		origin: env.ORIGIN,
 		hostHeader: env.HOST_HEADER,

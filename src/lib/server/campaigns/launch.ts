@@ -56,14 +56,14 @@ function campaignWorkingHours(
  * reçoit une nouvelle heure planifiée et un job `send-email` dû à cette heure.
  * Utilisé par la reprise (`resumeCampaign`), où les destinataires existent déjà
  * et où la fenêtre doit repartir de l'instant de reprise. Renvoie le nombre de
- * destinataires remis en file.
+ * destinataires remis en file et l'heure du dernier envoi prévu.
  */
 export function enqueuePendingSends(
 	tx: DbTx,
 	campaign: Campaign,
 	timeZone: string,
 	now: Date
-): number {
+): { count: number; lastAt: Date | null } {
 	const pending = tx
 		.select({ id: campaignRecipients.id })
 		.from(campaignRecipients)
@@ -74,7 +74,7 @@ export function enqueuePendingSends(
 			)
 		)
 		.all();
-	if (pending.length === 0) return 0;
+	if (pending.length === 0) return { count: 0, lastAt: null };
 	const plan = planSends({
 		items: pending,
 		start: now,
@@ -97,7 +97,7 @@ export function enqueuePendingSends(
 			})
 			.run();
 	}
-	return pending.length;
+	return { count: pending.length, lastAt: plan[plan.length - 1].at };
 }
 
 /**

@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
  * `json`). Enregistre `page_interaction` puis renvoie 204. Jeton inconnu → 404.
  */
 export const POST: RequestHandler = async ({ params, request, getClientAddress }) => {
-	if (isTrackingLimited(getClientAddress)) {
+	if (isTrackingLimited(getClientAddress, params.token)) {
 		throw error(429, 'Trop de requêtes');
 	}
 	const ok = await recordEvent(params.token, 'page_interaction', {

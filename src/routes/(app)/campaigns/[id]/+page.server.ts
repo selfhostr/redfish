@@ -15,6 +15,7 @@ import {
 	sendingProgress,
 	updateSendingPace
 } from '$lib/server/campaigns';
+import { attachDocument, listDocuments } from '$lib/server/authorization-documents';
 import { completeCampaign } from '$lib/server/campaigns/completion';
 import { LaunchError, launchCampaign } from '$lib/server/campaigns/launch';
 import { editPausedCampaign, pauseCampaign, resumeCampaign } from '$lib/server/campaigns/pause';
@@ -54,6 +55,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		timezone: tenantTimezone(campaign.tenantId),
 		scenario: scenarioRow ? toSummary(scenarioRow) : null,
 		authorizations: await listAuthorizations(campaign.id),
+		documents: listDocuments(campaign.id),
 		canSend: await canSendCampaign(campaign.id),
 		preflight: await runPreflight(campaign.id),
 		funnel: await campaignFunnel(campaign.id),
@@ -109,6 +111,8 @@ export const actions: Actions = {
 		// Réessai possible uniquement pendant l'envoi (jamais après la clôture).
 		if (campaign.status !== 'sending')
 			return fail(409, { error: "Seule une campagne en cours d'envoi peut réessayer ses envois." });
+		const check = await canSendCampaign(campaign.id);
+		if (!check.ok) return fail(403, { error: `Envoi bloqué : ${check.reason}` });
 		const n = retryFailedSends(campaign.id);
 		audit(locals.user, 'campaign.retry_failed', {
 			...campaignRef(campaign),
@@ -131,8 +135,13 @@ export const actions: Actions = {
 		const campaign = await loadCampaign(locals.user, params.id);
 		if (campaign.status !== 'paused')
 			return fail(409, { error: 'Seule une campagne en pause peut être reprise.' });
-		if (!resumeCampaign(campaign.id))
-			return fail(409, { error: 'Seule une campagne en pause peut être reprise.' });
+		try {
+			if (!resumeCampaign(campaign.id))
+				return fail(409, { error: 'Seule une campagne en pause peut être reprise.' });
+		} catch (e) {
+			if (e instanceof LaunchError) return fail(422, { error: e.message });
+			throw e;
+		}
 		audit(locals.user, 'campaign.resume', campaignRef(campaign));
 		return { success: true };
 	},
@@ -176,6 +185,28 @@ export const actions: Actions = {
 		audit(locals.user, 'campaign.authorize', {
 			...campaignRef(campaign),
 			details: { reference: auth.reference }
+		});
+		return { success: true };
+	},
+	attachDocument: async ({ request, locals, params }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const campaign = await loadCampaign(locals.user, params.id);
+		const data = await request.formData();
+		const file = data.get('document');
+		if (!(file instanceof File)) return fail(400, { error: 'Choisissez un fichier PDF.' });
+		let doc;
+		try {
+			doc = attachDocument(campaign.id, String(data.get('authorizationId') ?? ''), {
+				name: file.name,
+				bytes: Buffer.from(await file.arrayBuffer())
+			});
+		} catch (e) {
+			return fail(400, { error: e instanceof Error ? e.message : 'Ajout impossible' });
+		}
+		// L'empreinte au journal prouve quel document était joint, même après suppression.
+		audit(locals.user, 'campaign.document', {
+			...campaignRef(campaign),
+			details: { sha256: doc.sha256 }
 		});
 		return { success: true };
 	},

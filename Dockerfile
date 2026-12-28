@@ -23,7 +23,8 @@ RUN mkdir -p data && npm run build && npm run build:worker && npm prune --omit=d
 
 # Production
 FROM base AS runtime
-ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+# BODY_SIZE_LIMIT : au-dessus des 5 Mo d'un mandat signé (512K par défaut).
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 BODY_SIZE_LIMIT=6M
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/drizzle ./drizzle

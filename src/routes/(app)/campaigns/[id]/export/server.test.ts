@@ -48,6 +48,7 @@ async function make(tenantId: string, scenarioId: string, emails: string[]) {
 	const tl = db.insert(targetLists).values({ tenantId, name: 'l' }).returning().get();
 	const id = (
 		await createCampaign({
+			nominativeResults: true,
 			tenantId,
 			name: 'C',
 			trackingDomain: 't.example.test',
@@ -121,11 +122,17 @@ test('CSV : colonnes, horodatages et échappement des formules', async () => {
 	const lines = (await res.text()).trim().split('\r\n');
 	expect(lines[0]).toContain('email,nom,prenom');
 	const a = lines.find((l) => l.startsWith('a@x.test'))!;
-	expect(a).toContain(',oui,non,oui,non,non,');
+	// Un clic implique une ouverture, même sans pixel chargé (comme dans le rapport).
+	expect(a).toContain(',oui,oui,oui,non,non,');
 	expect(a).toContain('1970-01-01T01:33:20+01:00');
 	// clic automatisé ignoré ; e-mail commençant par = neutralisé
 	const f = lines.find((l) => l.includes("'=cmd@x.test"))!;
 	expect(f).toContain(',oui,non,non,non,non,');
+});
+
+test('campagne sans résultats nominatifs : export refusé', async () => {
+	db.update(campaigns).set({ nominativeResults: false }).run();
+	await expect(call(ownId)).rejects.toMatchObject({ status: 403 });
 });
 
 test('cible anonymisée : export de ce qui reste, sans ré-identification', async () => {

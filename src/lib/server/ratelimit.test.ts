@@ -88,14 +88,17 @@ test('login : bloqué après N tentatives depuis une même IP, même erreur gén
 test('login : le même identifiant est limité même si l’IP change', async () => {
 	type Failure = { status: number; data: { error: string } };
 
-	for (let i = 0; i < 5; i++) {
+	// Quelques essais d'inconnus ne bloquent pas le titulaire du compte.
+	for (let i = 0; i < 6; i++) {
 		const r = (await actions.default(
 			loginEvent('victim@x.test', 'nope', `203.0.113.${i}`)
 		)) as unknown as Failure;
 		expect(r.status).toBe(400);
 	}
 
-	// 6e tentative sur le même identifiant depuis une IP neuve : bloquée.
+	// Au-delà de 50 essais répartis sur plusieurs IP, l'identifiant est bloqué.
+	for (let i = 6; i < 50; i++)
+		rateLimit('login:user:victim@x.test', { limit: 50, windowMs: 15 * 60_000 });
 	const blocked = (await actions.default(
 		loginEvent('victim@x.test', 'nope', '203.0.113.200')
 	)) as unknown as Failure;

@@ -17,7 +17,7 @@ const PIXEL = Uint8Array.from(
  */
 export const GET: RequestHandler = async ({ params, request, getClientAddress }) => {
 	// Limité : on sert quand même l'image, sans rien enregistrer.
-	if (!isTrackingLimited(getClientAddress)) {
+	if (!isTrackingLimited(getClientAddress, params.token)) {
 		await recordEvent(params.token, 'attachment_opened', {
 			ua: request.headers.get('user-agent')
 		});

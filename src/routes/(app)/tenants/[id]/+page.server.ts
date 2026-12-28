@@ -24,7 +24,8 @@ export const load: PageServerLoad = async ({ locals, cookies, params, url }) => 
 			contactName: tenant.contactName,
 			contactEmail: tenant.contactEmail,
 			notes: tenant.notes,
-			timezone: tenant.timezone
+			timezone: tenant.timezone,
+			retentionDays: tenant.retentionDays
 		},
 		timezones: listTimeZones()
 	};
@@ -39,7 +40,8 @@ export const actions: Actions = {
 			contactName: String(data.get('contactName') ?? ''),
 			contactEmail: String(data.get('contactEmail') ?? ''),
 			notes: String(data.get('notes') ?? ''),
-			timezone: String(data.get('timezone') ?? '')
+			timezone: String(data.get('timezone') ?? ''),
+			...(data.has('retentionDays') ? { retentionDays: String(data.get('retentionDays')) } : {})
 		};
 		try {
 			await updateTenant(params.id, input);

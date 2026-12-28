@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+	blob,
 	check,
 	index,
 	integer,
@@ -243,6 +244,11 @@ export const campaigns = sqliteTable(
 			.notNull()
 			.default('draft'),
 		trackingDomain: text('tracking_domain').notNull(),
+		/**
+		 * Résultats par personne consultables (rapport, export). Choisi à la création,
+		 * d'après le mandat signé, et jamais modifiable ensuite.
+		 */
+		nominativeResults: integer('nominative_results', { mode: 'boolean' }).notNull().default(false),
 		awarenessMessage: text('awareness_message'),
 		scheduledAt: integer('scheduled_at', { mode: 'timestamp' }),
 		/** Motif du dernier échec de lancement programmé (campagne repassée en brouillon). */
@@ -279,6 +285,26 @@ export const authorizations = sqliteTable('authorizations', {
 	approvedBy: text('approved_by').notNull(),
 	createdAt: createdAt()
 });
+
+/**
+ * Mandat signé (PDF) joint à une autorisation. Stocké en base : il est sauvegardé et
+ * supprimé avec elle, et aucun fichier n'est à servir depuis le disque.
+ */
+export const authorizationDocuments = sqliteTable(
+	'authorization_documents',
+	{
+		id: id(),
+		authorizationId: text('authorization_id')
+			.notNull()
+			.references(() => authorizations.id, { onDelete: 'cascade' }),
+		filename: text('filename').notNull(),
+		sizeBytes: integer('size_bytes').notNull(),
+		sha256: text('sha256').notNull(),
+		content: blob('content', { mode: 'buffer' }).notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [index('authorization_documents_auth_idx').on(t.authorizationId)]
+);
 
 export const campaignRecipients = sqliteTable(
 	'campaign_recipients',

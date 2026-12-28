@@ -11,6 +11,7 @@ import {
 	countCampaignsUsingList,
 	deleteOrArchiveList,
 	getList,
+	decodeCsv,
 	importCsv,
 	listTargets,
 	looksLikeEmail,
@@ -89,7 +90,7 @@ export const actions: Actions = {
 		const file = (await request.formData()).get('csv');
 		if (!(file instanceof File) || file.size === 0)
 			return fail(400, { error: 'Fichier CSV requis' });
-		const result = await importCsv(list.id, tenantId, await file.text());
+		const result = await importCsv(list.id, tenantId, decodeCsv(await file.arrayBuffer()));
 		audit(locals.user, 'targets.import', {
 			tenantId,
 			targetType: 'target_list',

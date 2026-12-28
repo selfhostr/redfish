@@ -17,6 +17,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 /** Fenêtre de limitation des connexions : 5 tentatives par tranche de 15 min. */
 const LOGIN_LIMIT = 5;
+const LOGIN_USER_LIMIT = 50;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -26,21 +27,27 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 export const actions: Actions = {
 	default: async ({ request, cookies, getClientAddress }) => {
+		// Limitation du bourrage d'identifiants : par IP d'abord, avant même de lire le corps.
+		// L'IP ne sert que de clé en mémoire et n'est JAMAIS persistée (nLPD).
+		const ip = getClientAddress();
+		if (!rateLimit(`login:ip:${ip}`, { limit: LOGIN_LIMIT, windowMs: LOGIN_WINDOW_MS }).ok)
+			return fail(429, { error: GENERIC_LOGIN_ERROR });
+
 		const data = await request.formData();
 		const email = String(data.get('email') ?? '')
 			.trim()
 			.toLowerCase();
 		const password = String(data.get('password') ?? '');
 
-		// Limitation du bourrage d'identifiants : par IP ET par identifiant saisi.
-		// L'IP ne sert que de clé en mémoire et n'est JAMAIS persistée (nLPD).
+		// Puis par identifiant, toutes IP confondues, avec un seuil plus haut : sinon cinq
+		// essais d'un inconnu suffiraient à bloquer le titulaire du compte.
 		// En cas de dépassement, on renvoie la MÊME erreur générique : aucune
 		// énumération de comptes (on ne révèle pas si l'identifiant existe).
-		const ip = getClientAddress();
-		const opts = { limit: LOGIN_LIMIT, windowMs: LOGIN_WINDOW_MS };
-		const byIp = rateLimit(`login:ip:${ip}`, opts);
-		const byUser = rateLimit(`login:user:${email}`, opts);
-		if (!byIp.ok || !byUser.ok) {
+		const byUser = rateLimit(`login:user:${email}`, {
+			limit: LOGIN_USER_LIMIT,
+			windowMs: LOGIN_WINDOW_MS
+		});
+		if (!byUser.ok) {
 			return fail(429, { error: GENERIC_LOGIN_ERROR });
 		}
 

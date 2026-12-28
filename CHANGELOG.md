@@ -4,6 +4,41 @@ Format based on Keep a Changelog. Versions follow `0.MINOR.PATCH` until 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- The signed agreement (PDF, 5 MB) can be attached to the authorization of a campaign. Its SHA-256 is written to the audit log. The pre-launch check warns when none is attached.
+- Results per person are off by default. They must be allowed when the campaign is created, cannot be allowed afterwards, and each consultation or export is written to the audit log. Existing campaigns keep their current behaviour.
+- The retention period can be set per client, from 30 to 1095 days.
+- CSV import accepts semicolons, tabs, Windows-1252 files, French and German column names, and the user export of Microsoft Entra.
+- The pre-launch check lists the recipient domains and warns about private mailboxes.
+- Documentation for campaigns on a Microsoft 365 tenant.
+
+### Changed
+
+- A person who clicked and then reported now shows both in the detailed results, instead of the report only.
+- The tracking limit is 1200 requests per minute and address (was 60), so that a company behind one address is counted in full.
+- Repeated login attempts from strangers no longer lock an account after 5 tries: the limit stays at 5 per address and is now 50 per account.
+
+### Fixed
+
+- The quick setup of the README did not start.
+- Opening a message in Outlook or Gmail was counted as a security scanner.
+- The dashboard style no longer applies to the pages recipients see (unreadable white titles, lists without bullets), and the redfish icon is gone from them.
+- `HEAD` requests on tracked links were recorded as clicks or reports. A gateway that follows every link at once is now counted as automated.
+- An email could still be attempted to a person erased after the launch, or sent twice after a worker interruption.
+- Resuming a campaign checks that the authorization covers all remaining sends.
+- The daily retention job continues after a failure, and covers campaigns left paused. A paused campaign can be closed.
+
+### Security
+
+- Landing and awareness pages are cleaned each time they are served: an imported scenario can no longer run a script, name a field or send what is typed elsewhere.
+- Changing the server, port or user of a sending profile requires the password again.
+- Erasing a person also clears the delivery error and replaces the tracking token. Existing anonymized rows are cleaned by the migration.
+- Email addresses no longer appear in delivery errors or worker logs.
+- HTML attachments cannot contain scripts, and attachment names must end in `.html` or `.pdf`.
+- The simulated page of a closed campaign is no longer served.
+- The Litestream container no longer receives the other secrets of `.env`.
+
 ## [0.7.0] - 2026-11-26
 
 ### Added

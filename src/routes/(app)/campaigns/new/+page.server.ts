@@ -97,6 +97,7 @@ export const actions: Actions = {
 				targetListId,
 				trackingDomain,
 				awarenessMessage: str('awarenessMessage') || null,
+				nominativeResults: data.get('nominativeResults') !== null,
 				pace
 			});
 			campaignId = campaign.id;

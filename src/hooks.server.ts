@@ -2,8 +2,9 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { SESSION_COOKIE, hashToken, validateSession } from '$lib/server/auth';
 import { validateEnv } from '$lib/server/env';
 import { scenariosReady } from '$lib/server/startup';
+import { BEACON_TAG } from '$lib/server/scenarios/harden';
 import { randomBytes } from 'node:crypto';
-import { hostAllows, hostConfigFromEnv } from '$lib/server/hosts';
+import { hostAllows, hostConfigFromEnv, isTrackingPath } from '$lib/server/hosts';
 
 // Échec rapide au démarrage : si la configuration est invalide (clé secrète
 // absente ou trop faible), on refuse de démarrer avec un message clair plutôt
@@ -60,6 +61,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return notFound;
 	}
 
+	// HEAD sur un lien suivi : sonde d'une passerelle ou d'un antivirus, jamais une
+	// personne. SvelteKit exécuterait le GET, donc enregistrerait un faux clic ou un
+	// faux signalement. Même réponse que le jeton existe ou non.
+	if (event.request.method === 'HEAD' && isTrackingPath(event.url.pathname)) {
+		const probe = new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } });
+		applySecurityHeaders(probe.headers, csp);
+		return probe;
+	}
+
 	const token = event.cookies.get(SESSION_COOKIE);
 	if (token) {
 		const session = await validateSession(token);
@@ -77,8 +87,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event, {
 		// Pose le nonce sur chaque <script> inline (gabarits de confiance : les
 		// valeurs saisies/variables y sont échappées).
+		// Pages publiques : seul NOTRE beacon le reçoit, jamais un script de gabarit.
 		transformPageChunk: ({ html }) =>
-			html.replace(/<script(?![^>]*\bnonce=)(?=[\s>])/g, `<script nonce="${nonce}"`)
+			isTrackingPath(event.url.pathname)
+				? html
+						.replaceAll(BEACON_TAG, `<script nonce="${nonce}">`)
+						// L'icône de redfish trahirait l'exercice avant le débriefing.
+						.replace(/<link rel="icon"[^>]*>/, '')
+				: html.replace(/<script(?![^>]*\bnonce=)(?=[\s>])/g, `<script nonce="${nonce}"`)
 	});
 	applySecurityHeaders(response.headers, csp);
 	return response;

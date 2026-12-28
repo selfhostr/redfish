@@ -16,7 +16,7 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ params, request, getClientAddress }) => {
 	// Garde-fou AVANT tout accès base : un flot depuis une même IP ne peut pas
 	// marteler la base. Limite généreuse (le tunnel légitime fait < 5 requêtes).
-	if (isTrackingLimited(getClientAddress)) {
+	if (isTrackingLimited(getClientAddress, params.token)) {
 		throw error(429, 'Trop de requêtes');
 	}
 	// Seul l'en-tête user-agent est consulté ; le corps n'est jamais touché.

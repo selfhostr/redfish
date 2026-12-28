@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Limiteur de débit à fenêtre fixe, EN MÉMOIRE (une Map par processus).
  *
@@ -38,6 +40,8 @@ const windows = new Map<string, Window>();
  * `retryAfter` donne le délai (en secondes) avant la prochaine fenêtre.
  */
 export function rateLimit(key: string, { limit, windowMs }: RateLimitOptions): RateLimitResult {
+	// Une clé peut venir d'une saisie libre : sa taille en mémoire est bornée.
+	if (key.length > 128) key = createHash('sha256').update(key).digest('hex');
 	const now = Date.now();
 	const current = windows.get(key);
 

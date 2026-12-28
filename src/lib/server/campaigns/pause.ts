@@ -1,9 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { campaignRecipients, campaigns, jobs } from '$lib/server/db/schema';
+import { authorizations, campaignRecipients, campaigns, jobs } from '$lib/server/db/schema';
 import type { SendingPace } from '$lib/server/campaigns';
+import { formatZoned } from '$lib/timezone';
 import { tenantTimezone } from '$lib/server/tenant';
-import { enqueuePendingSends } from './launch';
+import { enqueuePendingSends, LaunchError } from './launch';
 import { isValidTrackingDomain } from './preflight';
 
 /**
@@ -53,7 +54,8 @@ export function pauseCampaign(campaignId: string): boolean {
  * file des envois des destinataires encore « pending », avec une heure planifiée
  * recalculée à partir de `now` (le rythme d'envoi repart de l'instant de
  * reprise, pas du lancement d'origine ; la fenêtre d'observation suit, puisqu'elle
- * part du dernier envoi planifié). Transition refusée (renvoie false) si la
+ * part du dernier envoi planifié). Lève une LaunchError si l'autorisation ne
+ * couvre pas la nouvelle fenêtre (rien n'est modifié). Transition refusée (renvoie false) si la
  * campagne n'est pas « paused ».
  */
 export function resumeCampaign(campaignId: string, now: Date = new Date()): boolean {
@@ -65,7 +67,20 @@ export function resumeCampaign(campaignId: string, now: Date = new Date()): bool
 			const fresh = tx.select().from(campaigns).where(eq(campaigns.id, campaignId)).get();
 			if (!fresh || fresh.status !== 'paused') return false;
 			tx.update(campaigns).set({ status: 'sending' }).where(eq(campaigns.id, campaignId)).run();
-			enqueuePendingSends(tx, fresh, timeZone, now);
+			const { lastAt } = enqueuePendingSends(tx, fresh, timeZone, now);
+			// Comme au lancement : toute la fenêtre doit être couverte, sinon les envois
+			// hors période seraient ignorés sans que l'opérateur le sache.
+			const auths = tx
+				.select()
+				.from(authorizations)
+				.where(eq(authorizations.campaignId, campaignId))
+				.all();
+			const covered = (at: Date) => auths.some((a) => a.validFrom <= at && at <= a.validUntil);
+			if (lastAt && !(covered(now) && covered(lastAt)))
+				throw new LaunchError(
+					'window_unauthorized',
+					`L'autorisation ne couvre pas la reprise des envois (dernier envoi prévu le ${formatZoned(lastAt, timeZone)}).`
+				);
 			return true;
 		},
 		{ behavior: 'immediate' }

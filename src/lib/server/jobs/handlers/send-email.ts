@@ -18,7 +18,10 @@ import {
 	registerHandler,
 	registerRetryHandler
 } from '$lib/server/jobs/queue';
+import { describeSendError } from '$lib/server/jobs/describe-error';
 import { buildTransport } from '$lib/server/mail/mailer';
+
+export { describeSendError };
 
 /** Les cinq URLs de tracking de l'opérateur injectées dans l'e-mail/la page. */
 export type TrackingUrls = RenderCtx['urls'];
@@ -60,6 +63,9 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 		.where(eq(campaignRecipients.id, recipientId))
 		.get();
 	if (!recipient) throw new Error('Destinataire introuvable');
+
+	// Déjà traité (job repris après expiration du bail) : jamais de second e-mail.
+	if (recipient.sendStatus !== 'pending') return;
 
 	const campaign = db.select().from(campaigns).where(eq(campaigns.id, recipient.campaignId)).get();
 	if (!campaign) throw new Error('Campagne introuvable');
@@ -104,6 +110,14 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 
 	const target = db.select().from(targets).where(eq(targets.id, recipient.targetId)).get();
 	if (!target) throw new Error('Cible introuvable');
+	// Personne effacée depuis le lancement : plus rien ne doit lui être adressé.
+	if (target.anonymizedAt) {
+		db.update(campaignRecipients)
+			.set({ sendStatus: 'skipped' })
+			.where(eq(campaignRecipients.id, recipientId))
+			.run();
+		return;
+	}
 
 	const ctx: RenderCtx = {
 		firstName: target.firstName,
@@ -174,19 +188,6 @@ export async function sendRecipient(recipientId: string): Promise<void> {
 		.where(eq(campaignRecipients.id, recipientId))
 		.run();
 	db.insert(events).values({ campaignRecipientId: recipientId, type: 'sent' }).run();
-}
-
-/** Motif court d'une erreur d'envoi : une ligne, sans identifiants ni jetons, tronqué. */
-export function describeSendError(err: unknown): string {
-	let msg = err instanceof Error ? err.message : String(err);
-	msg = msg.split(/\r?\n/)[0];
-	msg = msg
-		.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@')
-		.replace(/\b(pass(?:word)?|pwd|secret|token|api[-_ ]?key|auth)(\s*[=:]\s*)\S+/gi, '$1$2***')
-		.replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 ***')
-		.replace(/\b[A-Za-z0-9+/_-]{32,}={0,2}/g, '***');
-	msg = msg.trim() || 'Erreur inconnue';
-	return msg.length > 200 ? `${msg.slice(0, 197)}...` : msg;
 }
 
 /**

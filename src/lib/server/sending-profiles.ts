@@ -145,6 +145,15 @@ export async function updateSendingProfile(
 			changed.push(k);
 		}
 	}
+	// Le secret enregistré est lié à SON serveur : sinon il suffirait de changer l'hôte
+	// puis de tester la connexion pour se le faire envoyer.
+	if (!fields.password && ['host', 'port', 'username'].some((k) => changed.includes(k)))
+		return {
+			ok: false,
+			status: 400,
+			error:
+				'Saisissez à nouveau le mot de passe pour changer le serveur, le port ou l’utilisateur.'
+		};
 	if (fields.password) {
 		set.passwordEnc = encryptSecret(fields.password);
 		changed.push('password');

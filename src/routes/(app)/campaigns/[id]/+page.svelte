@@ -64,6 +64,11 @@
 					Programmée : <LocalTime value={data.campaign.scheduledAt} timeZone={data.timezone} />
 				</span>
 			{/if}
+			<span class="text-ink-dim">
+				Résultats : {data.campaign.nominativeResults
+					? 'par personne'
+					: 'chiffres globaux seulement'}
+			</span>
 			<span class="flex items-center gap-2 text-ink-dim">
 				Identifiant
 				<code class="font-mono break-all text-ink">{data.campaign.id}</code>
@@ -74,13 +79,15 @@
 	{#snippet actions()}
 		<div class="flex flex-wrap gap-3 max-md:w-full max-md:[&>*]:flex-1">
 			<Button variant="secondary" href={`/campaigns/${data.campaign.id}/report`}>Rapport</Button>
-			<Button
-				variant="secondary"
-				href={`/campaigns/${data.campaign.id}/export`}
-				data-sveltekit-reload
-			>
-				Export CSV
-			</Button>
+			{#if data.campaign.nominativeResults}
+				<Button
+					variant="secondary"
+					href={`/campaigns/${data.campaign.id}/export`}
+					data-sveltekit-reload
+				>
+					Export CSV nominatif
+				</Button>
+			{/if}
 			{#if data.campaign.status === 'draft' || data.campaign.status === 'scheduled'}
 				<Button
 					type="submit"
@@ -532,6 +539,41 @@
 										timeZone={data.timezone}
 									/>)
 								</span>
+								{#each data.documents.filter((d) => d.authorizationId === a.id) as d (d.id)}
+									<a
+										class="rf-link mt-1 block"
+										href={`/campaigns/${data.campaign.id}/documents/${d.id}`}
+										data-sveltekit-reload
+									>
+										{d.filename} ({Math.max(1, Math.round(d.sizeBytes / 1024))} Ko)
+									</a>
+								{/each}
+								<form
+									method="POST"
+									action="?/attachDocument"
+									enctype="multipart/form-data"
+									use:enhance
+									class="mt-2 flex flex-wrap items-center gap-2"
+								>
+									<input type="hidden" name="authorizationId" value={a.id} />
+									<input
+										type="file"
+										name="document"
+										accept="application/pdf,.pdf"
+										required
+										aria-label={`Mandat signé (PDF) pour ${a.reference}`}
+										onchange={(e) =>
+											e.currentTarget.setCustomValidity(
+												(e.currentTarget.files?.[0]?.size ?? 0) > 5 * 1024 * 1024
+													? 'Fichier trop lourd (5 Mo maximum).'
+													: ''
+											)}
+										class="min-w-0 max-w-full text-ink-dim"
+									/>
+									<Button type="submit" variant="secondary" size="sm">
+										Joindre le mandat signé
+									</Button>
+								</form>
 							</li>
 						{:else}
 							<li class="text-ink-dim">Aucune autorisation.</li>
@@ -577,7 +619,7 @@
 
 	<!-- Fin de campagne -->
 	<div class="grid items-start gap-4 lg:grid-cols-2">
-		{#if data.campaign.status === 'sending'}
+		{#if data.campaign.status === 'sending' || data.campaign.status === 'paused'}
 			<Panel>
 				{#snippet header()}
 					<h2 class="rf-title">Clôture</h2>
@@ -624,7 +666,8 @@
 				{:else}
 					<p class="rf-meta">
 						Supprimer définitivement cette campagne efface ses destinataires, ses événements de
-						suivi et ses autorisations. Cette action est irréversible.
+						suivi, ses autorisations et les mandats joints : gardez-en une copie. Cette action est
+						irréversible.
 					</p>
 					{#if !showDelete}
 						<div>

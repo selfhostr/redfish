@@ -183,6 +183,12 @@ export function validateAttachment(
 			'Pièce jointe refusée : un nom de fichier est requis en mode « html » ou « pdf ».'
 		);
 	}
+	const ext = mode === 'pdf' ? /\.pdf$/i : /\.html?$/i;
+	if (!ext.test(filename.trim())) {
+		throw new BundleImportError(
+			`Pièce jointe refusée : le nom du fichier doit se terminer par ${mode === 'pdf' ? '« .pdf »' : '« .html »'}.`
+		);
+	}
 	if (mode === 'pdf') return;
 
 	const html = template ?? '';
@@ -190,6 +196,11 @@ export function validateAttachment(
 	if (/<(?:form|input|select|textarea|button)\b/i.test(html)) {
 		throw new BundleImportError(
 			'Pièce jointe refusée : aucun champ de formulaire n’est autorisé dans la PJ HTML (invariant zéro capture).'
+		);
+	}
+	if (/<(?:script|iframe|object|embed)\b|<[^>]*\son\w+\s*=/i.test(html)) {
+		throw new BundleImportError(
+			'Pièce jointe refusée : aucun script n’est autorisé dans la PJ HTML.'
 		);
 	}
 	// Beacon d'ouverture : une image pointant vers l'URL de suivi {{attachmentOpen}}.

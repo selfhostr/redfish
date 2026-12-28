@@ -99,7 +99,20 @@ export function validateTimezone(tz: string | null | undefined): string {
 	return t;
 }
 
+export const RETENTION_DAYS = { min: 30, max: 1095 } as const;
+
+/** Durée de conservation en jours. Lève une Error en français. */
+export function validateRetentionDays(raw: string | number): number {
+	const n = Number(raw);
+	if (!Number.isInteger(n) || n < RETENTION_DAYS.min || n > RETENTION_DAYS.max)
+		throw new Error(
+			`Durée de conservation : entre ${RETENTION_DAYS.min} et ${RETENTION_DAYS.max} jours.`
+		);
+	return n;
+}
+
 export type TenantContactInput = {
+	retentionDays?: string | number;
 	timezone?: string | null;
 	contactName?: string | null;
 	contactEmail?: string | null;
@@ -127,8 +140,11 @@ export function validateContact(input: TenantContactInput) {
 
 /** Met à jour les champs de contact d'un client (l'appelant vérifie l'accès). */
 export async function updateTenant(id: string, input: TenantContactInput): Promise<Tenant> {
-	const values: ReturnType<typeof validateContact> & { timezone?: string } = validateContact(input);
+	const values: ReturnType<typeof validateContact> & { timezone?: string; retentionDays?: number } =
+		validateContact(input);
 	if (input.timezone !== undefined) values.timezone = validateTimezone(input.timezone);
+	if (input.retentionDays !== undefined)
+		values.retentionDays = validateRetentionDays(input.retentionDays);
 	const row = db.update(tenants).set(values).where(eq(tenants.id, id)).returning().get();
 	if (!row) throw error(404, 'Client introuvable');
 	return row;

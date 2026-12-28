@@ -123,6 +123,10 @@ test('a tracking link click is recorded then redirected', async ({ request }) =>
 	const res = await request.get(`/t/c/${row!.token}`, { maxRedirects: 0 });
 	expect(res.status()).toBe(302);
 	expect(res.headers().location).toBe(`/t/p/${row!.token}`);
+	// The dashboard style and icon must not leak into the page a recipient sees.
+	const landing = await (await request.get(`/t/p/${row!.token}`)).text();
+	expect(landing).not.toContain('rel="stylesheet"');
+	expect(landing).not.toContain('rel="icon"');
 });
 
 test('a recipient list can be created then deleted from the Destinataires page', async ({

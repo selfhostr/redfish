@@ -43,7 +43,6 @@ export type ReportData = {
 
 const pct = (r: number) => `${Math.round(r * 100)} %`;
 const STAGES: [string, string][] = [
-	['reported', 'Signalé'],
 	['awareness_viewed', 'Page de sensibilisation vue'],
 	['form_submitted', 'Formulaire soumis'],
 	['page_interaction', 'Interaction avec la page'],
@@ -51,6 +50,18 @@ const STAGES: [string, string][] = [
 	['opened', 'Message ouvert'],
 	['sent', 'Envoyé']
 ];
+
+/**
+ * Étape la plus avancée d'un destinataire. Le signalement s'AJOUTE au parcours : une
+ * personne qui a cliqué puis signalé doit apparaître avec les deux.
+ */
+function stageOf(types: Set<string> | undefined): string {
+	const stage = STAGES.find(([k]) => types?.has(k));
+	if (!types?.has('reported')) return stage?.[1] ?? 'Aucune activité';
+	return !stage || stage[0] === 'sent' || stage[0] === 'opened'
+		? 'Signalé'
+		: `${stage[1]}, et signalé`;
+}
 
 export async function buildReport(
 	campaignId: string,
@@ -170,10 +181,7 @@ export async function buildReport(
 		report.details = rows.map((r) => ({
 			name: `${r.first ?? ''} ${r.last ?? ''}`.trim(),
 			email: r.email,
-			stage:
-				r.status === 'failed'
-					? 'Envoi en échec'
-					: (STAGES.find(([k]) => seen.get(r.id)?.has(k))?.[1] ?? 'Aucune activité'),
+			stage: r.status === 'failed' ? 'Envoi en échec' : stageOf(seen.get(r.id)),
 			// Activité parallèle au parcours linéaire : surfacée comme indicateur distinct.
 			attachmentOpened: seen.get(r.id)?.has('attachment_opened') ?? false
 		}));

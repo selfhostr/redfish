@@ -87,13 +87,36 @@ const fieldsOf = (o: Record<string, string> = {}) => {
 test('update changes fields; empty password keeps the old one', async () => {
 	db.insert(userTenants).values({ userId: operator.id, tenantId: tenantA.id }).run();
 	const p = await createSendingProfile({ ...base, tenantId: tenantA.id });
-	const r = await updateSendingProfile(operator, p.id, fieldsOf({ name: 'New', port: '465' }));
-	expect(r).toEqual({ ok: true, changed: ['name', 'port'] });
+	const r = await updateSendingProfile(operator, p.id, fieldsOf({ name: 'New' }));
+	expect(r).toEqual({ ok: true, changed: ['name'] });
 	const row = db.select().from(sendingProfiles).get()!;
 	expect(row.name).toBe('New');
-	expect(row.port).toBe(465);
 	expect(await getSmtpPassword(p.id)).toBe('S3cretPassw0rd');
 });
+
+test.each([{ host: 'evil.example.com' }, { port: '465' }, { username: 'other' }])(
+	'the stored password never follows a server change: %o',
+	async (change) => {
+		db.insert(userTenants).values({ userId: operator.id, tenantId: tenantA.id }).run();
+		const p = await createSendingProfile({ ...base, tenantId: tenantA.id });
+		const before = db.select().from(sendingProfiles).get();
+		expect(
+			await updateSendingProfile(
+				operator,
+				p.id,
+				fieldsOf(change as unknown as Record<string, string>)
+			)
+		).toMatchObject({ ok: false, status: 400 });
+		expect(db.select().from(sendingProfiles).get()).toEqual(before);
+		expect(
+			await updateSendingProfile(
+				operator,
+				p.id,
+				fieldsOf({ ...change, password: 'again' } as never)
+			)
+		).toMatchObject({ ok: true });
+	}
+);
 
 test('a filled password replaces the stored one', async () => {
 	db.insert(userTenants).values({ userId: operator.id, tenantId: tenantA.id }).run();
