@@ -2,6 +2,12 @@
 
 Format based on Keep a Changelog. Versions follow `0.MINOR.PATCH` until 1.0.
 
+## [0.8.1] - 2026-12-29
+
+### Fixed
+
+- The release build no longer times out: the app image is built for amd64 only, instead of also building an emulated arm64 image that could not finish. The 0.8.0 app image was never published for this reason; use 0.8.1.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
