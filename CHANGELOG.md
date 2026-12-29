@@ -2,7 +2,7 @@
 
 Format based on Keep a Changelog. Versions follow `0.MINOR.PATCH` until 1.0.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-29
 
 ### Added
 
