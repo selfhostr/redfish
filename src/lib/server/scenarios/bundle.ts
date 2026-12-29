@@ -1,4 +1,4 @@
-import mjml2html from 'mjml';
+import mjml2html from '$lib/server/mjml';
 import { and, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { campaigns, scenarios } from '$lib/server/db/schema';
