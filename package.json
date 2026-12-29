@@ -74,5 +74,15 @@
 		"typescript-eslint": "8.73.0",
 		"vite": "8.3.8",
 		"vitest": "5.1.1"
+	},
+	"overrides": {
+		"@esbuild-kit/core-utils": {
+			"esbuild": "$esbuild"
+		},
+		"cross-spawn": "^7.1.1",
+		"css-what": "^8.1.0",
+		"glob": "^14.0.6",
+		"minimatch": "^11.0.10",
+		"parse5": "$parse5"
 	}
 }
