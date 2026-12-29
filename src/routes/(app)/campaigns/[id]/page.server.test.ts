@@ -363,8 +363,27 @@ test('mandat signé : PDF joint, téléchargeable, cloisonné par client, audit�
 	const row = db.select().from(auditLog).where(eq(auditLog.action, 'campaign.document')).get();
 	expect(JSON.parse(row!.detailsJson!).sha256).toBe(doc.sha256);
 
-	// Supprimé avec la campagne.
+	// Preuve de l'accord : tant que le mandat est joint, la campagne ne peut pas
+	// être supprimée (sinon le PDF serait détruit en cascade).
 	const { deleteCampaign } = await import('$lib/server/campaigns');
-	await deleteCampaign(operator, ownId);
+	await expect(deleteCampaign(operator, ownId)).rejects.toMatchObject({ status: 409 });
+	expect(listDocuments(ownId)).toHaveLength(1);
+
+	// Retrait délibéré et audité, puis la suppression redevient possible.
+	const remove = () => {
+		const body = new FormData();
+		body.set('documentId', doc.id);
+		return actions.removeDocument({
+			request: new Request('http://localhost', { method: 'POST', body }),
+			locals: { user: operator },
+			params: { id: ownId }
+		} as unknown as Parameters<typeof actions.removeDocument>[0]);
+	};
+	expect(await remove()).toEqual({ success: true });
 	expect(listDocuments(ownId)).toHaveLength(0);
+	expect(
+		db.select().from(auditLog).where(eq(auditLog.action, 'campaign.document.remove')).get()
+	).toBeTruthy();
+	await deleteCampaign(operator, ownId);
+	expect(db.select().from(campaigns).where(eq(campaigns.id, ownId)).get()).toBeUndefined();
 });

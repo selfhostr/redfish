@@ -15,7 +15,7 @@ import {
 	sendingProgress,
 	updateSendingPace
 } from '$lib/server/campaigns';
-import { attachDocument, listDocuments } from '$lib/server/authorization-documents';
+import { attachDocument, listDocuments, removeDocument } from '$lib/server/authorization-documents';
 import { completeCampaign } from '$lib/server/campaigns/completion';
 import { LaunchError, launchCampaign } from '$lib/server/campaigns/launch';
 import { editPausedCampaign, pauseCampaign, resumeCampaign } from '$lib/server/campaigns/pause';
@@ -207,6 +207,19 @@ export const actions: Actions = {
 		audit(locals.user, 'campaign.document', {
 			...campaignRef(campaign),
 			details: { sha256: doc.sha256 }
+		});
+		return { success: true };
+	},
+	removeDocument: async ({ request, locals, params }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const campaign = await loadCampaign(locals.user, params.id);
+		const documentId = String((await request.formData()).get('documentId') ?? '');
+		const sha256 = removeDocument(campaign.id, documentId);
+		if (!sha256) return fail(404, { error: 'Document introuvable.' });
+		// Retrait délibéré et tracé : l'empreinte reste au journal comme preuve.
+		audit(locals.user, 'campaign.document.remove', {
+			...campaignRef(campaign),
+			details: { sha256 }
 		});
 		return { success: true };
 	},

@@ -67,6 +67,23 @@ export function listDocuments(campaignId: string): DocumentView[] {
 		.all();
 }
 
+/**
+ * Retire un document d'une campagne (vérifie qu'il lui appartient). Renvoie son
+ * empreinte SHA-256 pour la journaliser, ou null si introuvable. L'appelant
+ * vérifie l'accès au client et journalise le retrait.
+ */
+export function removeDocument(campaignId: string, documentId: string): string | null {
+	const doc = db
+		.select({ id: authorizationDocuments.id, sha256: authorizationDocuments.sha256 })
+		.from(authorizationDocuments)
+		.innerJoin(authorizations, eq(authorizations.id, authorizationDocuments.authorizationId))
+		.where(and(ofCampaign(campaignId), eq(authorizationDocuments.id, documentId)))
+		.get();
+	if (!doc) return null;
+	db.delete(authorizationDocuments).where(eq(authorizationDocuments.id, doc.id)).run();
+	return doc.sha256;
+}
+
 export function getDocument(
 	campaignId: string,
 	documentId: string

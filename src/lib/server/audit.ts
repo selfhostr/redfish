@@ -38,6 +38,7 @@ export const AUDIT_ACTIONS = {
 	'campaign.create': 'Campagne créée',
 	'campaign.authorize': 'Autorisation ajoutée',
 	'campaign.document': 'Mandat signé joint',
+	'campaign.document.remove': 'Mandat signé retiré',
 	'campaign.results_nominative': 'Résultats nominatifs consultés',
 	'campaign.export': 'Résultats nominatifs exportés',
 	'campaign.schedule': 'Campagne planifiée',

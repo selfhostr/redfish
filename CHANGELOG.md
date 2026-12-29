@@ -32,6 +32,7 @@ Format based on Keep a Changelog. Versions follow `0.MINOR.PATCH` until 1.0.
 - Importing a scenario under an existing key no longer overwrites it silently: the operator must confirm the replacement, and a scenario used by a campaign that is sending cannot be replaced.
 - Importing a large list (several thousand rows) no longer fails with "too many SQL variables": rows are inserted in batches.
 - Accented characters, curly quotes and the euro sign are kept in the attached PDF instead of being replaced with question marks.
+- Deleting a campaign no longer destroys the signed agreement attached to it: the deletion is refused while a signed mandate is present, and a mandate can be removed on its own (a deliberate, audited action) when a campaign must really be deleted.
 - Cancelling a confirmation dialog no longer carries out the deletion or anonymisation anyway.
 - Saving the client settings or a paused campaign a second time no longer wipes the contact, notes or sending pace.
 - A blocking pre-launch error is shown in red, not green.

@@ -547,13 +547,30 @@
 									/>)
 								</span>
 								{#each data.documents.filter((d) => d.authorizationId === a.id) as d (d.id)}
-									<a
-										class="rf-link mt-1 block"
-										href={`/campaigns/${data.campaign.id}/documents/${d.id}`}
-										data-sveltekit-reload
-									>
-										{d.filename} ({Math.max(1, Math.round(d.sizeBytes / 1024))} Ko)
-									</a>
+									<div class="mt-1 flex flex-wrap items-center gap-2">
+										<a
+											class="rf-link"
+											href={`/campaigns/${data.campaign.id}/documents/${d.id}`}
+											data-sveltekit-reload
+										>
+											{d.filename} ({Math.max(1, Math.round(d.sizeBytes / 1024))} Ko)
+										</a>
+										<form
+											method="POST"
+											action="?/removeDocument"
+											use:enhance={({ cancel }) => {
+												if (
+													!confirm(
+														'Retirer ce mandat signé ? Son empreinte reste au journal, mais le fichier sera supprimé.'
+													)
+												)
+													cancel();
+											}}
+										>
+											<input type="hidden" name="documentId" value={d.id} />
+											<Button type="submit" variant="ghost" size="sm">Retirer</Button>
+										</form>
+									</div>
 								{/each}
 								<form
 									method="POST"
@@ -670,11 +687,16 @@
 						La suppression est indisponible pendant l'envoi. Attendez la fin de l'envoi avant de
 						supprimer cette campagne.
 					</p>
+				{:else if data.documents.length > 0}
+					<p class="rf-meta">
+						Cette campagne porte un mandat signé, qui tient lieu de preuve de l'accord : elle ne
+						peut pas être supprimée tant qu'il est joint. Retirez d'abord le mandat ci-dessus si
+						vous devez vraiment la supprimer.
+					</p>
 				{:else}
 					<p class="rf-meta">
 						Supprimer définitivement cette campagne efface ses destinataires, ses événements de
-						suivi, ses autorisations et les mandats joints : gardez-en une copie. Cette action est
-						irréversible.
+						suivi et ses autorisations. Cette action est irréversible.
 					</p>
 					{#if !showDelete}
 						<div>

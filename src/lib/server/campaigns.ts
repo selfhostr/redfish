@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
+import { listDocuments } from '$lib/server/authorization-documents';
 import {
 	authorizations,
 	campaignRecipients,
@@ -172,6 +173,14 @@ export async function deleteCampaign(user: User, campaignId: string): Promise<vo
 		throw error(
 			409,
 			"Impossible de supprimer une campagne en cours d'envoi : arrêtez l'envoi ou attendez sa fin."
+		);
+	// Preuve de l'accord : un mandat signé est rattaché à l'autorisation et serait
+	// détruit en cascade par la suppression. On refuse plutôt que d'effacer la
+	// preuve du consentement du client.
+	if (listDocuments(campaignId).length > 0)
+		throw error(
+			409,
+			'Impossible de supprimer une campagne qui porte un mandat signé : il tient lieu de preuve de l’accord. Retirez d’abord le document si vous devez vraiment la supprimer.'
 		);
 	db.transaction((tx) => {
 		const recipientIds = tx
