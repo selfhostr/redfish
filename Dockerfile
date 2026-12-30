@@ -9,6 +9,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
+# Local package the lockfile links to (see vendor/domutils/index.js)
+COPY vendor ./vendor
 RUN npm ci
 
 # Développement et tests : le code source est monté ou copié par-dessus
@@ -27,6 +29,7 @@ FROM base AS runtime
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 BODY_SIZE_LIMIT=6M
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/vendor ./vendor
 COPY --from=build /app/drizzle ./drizzle
 COPY package.json ./
 RUN mkdir -p data && chown -R node:node /app

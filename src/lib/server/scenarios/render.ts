@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import mjml2html from 'mjml';
+import mjml2html from '$lib/server/mjml';
 import type { Scenario } from '$lib/server/db/schema';
 import { parseManifest } from './loader';
 import { QR_IMG_HTML } from './qr';
